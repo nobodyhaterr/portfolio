@@ -549,6 +549,27 @@ main:focus { outline: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 
+
+/* ---------- commissions line (contact) ---------- */
+.contact__open { max-width: 40ch; margin: 0 0 1.75rem; font-size: clamp(1.1rem, 1.7vw, 1.4rem); line-height: 1.4; opacity: .85; }
+
+/* ---------- contact form ---------- */
+.contact__main { display: grid; gap: var(--s8); align-items: end; }
+@media (min-width: 900px) { .contact__main { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: clamp(3rem, 7vw, 7rem); } }
+.cform { display: grid; gap: 1.1rem; padding: clamp(1.25rem, 3vw, 2rem); background: var(--surface); border-radius: var(--leaf); box-shadow: inset 0 0 0 1px var(--line); }
+.cform__t { margin: 0; font: 600 1.25rem/1.2 var(--font-ui); letter-spacing: -.01em; }
+.cform label { display: block; margin-bottom: .45rem; font: 600 .8125rem/1.2 var(--font-ui); color: var(--ink-2); }
+.cform input[type="text"], .cform textarea { width: 100%; padding: .9rem 1rem; font: 400 1rem/1.4 var(--font-ui); color: var(--ink); background: color-mix(in srgb, var(--bg) 55%, transparent); border: 0; border-radius: 0 1rem 0 1rem; box-shadow: inset 0 0 0 1px var(--line); }
+.cform textarea { min-height: 9rem; resize: vertical; }
+.cform ::placeholder { color: var(--ink-2); opacity: .7; }
+.cform input:focus-visible, .cform textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.cform [aria-invalid="true"] { box-shadow: inset 0 0 0 1.5px #ff8f8f; }
+.cform__send { justify-content: center; width: 100%; cursor: pointer; border: 0; background: var(--ink); color: var(--bg); box-shadow: none; }
+.cform__send:hover { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.cform__send[disabled] { opacity: .6; cursor: progress; }
+.cform__status { min-height: 1.25rem; margin: 0; font: 500 .9rem/1.4 var(--font-ui); color: var(--ink-2); }
+.cform__status[data-s="err"] { color: #ff8f8f; }
+.cform__status[data-s="ok"] { color: var(--accent-ink); }
 </style>
 <script>document.documentElement.classList.add("js")</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Person","name":"NOBODYHATERR","jobTitle":"Graphic designer","url":"https://nobodyhaterr.dev/","email":"contact@nobodyhaterr.dev","image":"https://nobodyhaterr.dev/og-image.png","sameAs":["https://instagram.com/nobodyhaterr"]}</script>
@@ -668,10 +689,25 @@ main:focus { outline: none; }
 
   <!-- CONTACT -->
   <section class="contact theme-dark" id="contact" aria-labelledby="contact-h">
-    <h2 class="display display--m rv" id="contact-h" data-i18n-html="contact.title">Have a project<br>in mind? Let’s create something different.</h2>
-    <div class="contact__actions rv">
-      <a class="clink" href="mailto:contact@nobodyhaterr.dev">contact@nobodyhaterr.dev</a>
-      <a class="clink" href="https://instagram.com/nobodyhaterr" target="_blank" rel="noopener"><span data-i18n="contact.ig">Instagram</span><span class="sr"> (new tab)</span></a>
+    <div class="contact__main">
+      <div class="contact__lead">
+      <h2 class="display display--m rv" id="contact-h" data-i18n-html="contact.title">Have a project<br>in mind? Let’s create something different.</h2>
+      <p class="contact__open rv" data-i18n="contact.open">Open for commissions: covers, posters, motion.</p>
+      <div class="contact__actions rv">
+        <a class="clink" href="mailto:contact@nobodyhaterr.dev">contact@nobodyhaterr.dev</a>
+        <a class="clink" href="https://instagram.com/nobodyhaterr" target="_blank" rel="noopener"><span data-i18n="contact.ig">Instagram</span><span class="sr"> (new tab)</span></a>
+      </div>
+      </div>
+
+      <form class="cform rv" id="cform" novalidate>
+        <h3 class="cform__t" data-i18n="form.title">Write to me</h3>
+        <div><label for="cf-name" data-i18n="form.name">Your name</label><input id="cf-name" name="name" type="text" autocomplete="name" maxlength="80"></div>
+        <div><label for="cf-reply" data-i18n="form.reply">How can I reply?</label><input id="cf-reply" name="reply" type="text" maxlength="120" placeholder="Email, Discord, Instagram…" data-i18n-attr="placeholder:form.reply.ph"></div>
+        <div><label for="cf-msg" data-i18n="form.msg">Message</label><textarea id="cf-msg" name="message" rows="6" maxlength="2000" placeholder="Tell me about your project…" data-i18n-attr="placeholder:form.msg.ph"></textarea></div>
+        <input class="sr" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <button class="btn cform__send" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg><span data-i18n="form.send">Send message</span></button>
+        <p class="cform__status" role="status" aria-live="polite"></p>
+      </form>
     </div>
 
     <footer class="foot">
@@ -904,7 +940,7 @@ window.STR = {
     "d4.t": "Motion design", "d4.p": "I do motion design with TouchDesigner. I create animated visuals and loops that extend my graphic work and bring my static pieces to life.",
     "d5.t": "Experimental design", "d5.p": "Exploring unconventional approaches to graphic composition and visual expression. Playing with textures, shapes, distortion and unexpected combinations. Breaking traditional visual structures to develop original compositions. Using experimentation as a way to discover new visual languages.",
     "contact.title": "Have a project<br>in mind? Let’s create something different.",
-    "contact.mail": "Email me", "contact.copy": "Copy email address", "contact.copied": "Email address copied", "contact.ig": "Instagram",
+    "contact.mail": "Email me", "contact.copy": "Copy email address", "contact.copied": "Email address copied", "contact.ig": "Instagram", "contact.open": "Open for commissions: covers, posters, motion.", "form.title": "Write to me", "form.name": "Your name", "form.reply": "How can I reply?", "form.reply.ph": "Email, Discord, Instagram…", "form.msg": "Message", "form.msg.ph": "Tell me about your project…", "form.send": "Send message", "form.sending": "Sending…", "form.ok": "Message sent. I’ll get back to you soon.", "form.err": "Something went wrong. Email me directly instead.", "form.empty": "Please fill in every field.", "form.mailto": "Your mail app is opening…",
     "foot.tag": "Nobody is watching. Create anyway.", "foot.credit": "Vibecoded with Claude",
     "p.no": "No.", "p.year": "Year", "p.cat": "Category", "p.role": "Role", "p.role.v": "Design / Art direction",
     "p.format": "Format", "p.video": "Video",
@@ -934,7 +970,7 @@ window.STR = {
     "d4.t": "Motion design", "d4.p": "Je fais du motion design sur TouchDesigner. Je crée des visuels animés et des boucles qui prolongent mon travail graphique et donnent vie à mes pièces statiques.",
     "d5.t": "Design expérimental", "d5.p": "Explorer des approches non conventionnelles de la composition graphique et de l’expression visuelle. Jouer avec les textures, les formes, la distorsion et les combinaisons inattendues. Briser les structures visuelles traditionnelles pour développer des compositions originales. Utiliser l’expérimentation comme moyen de découvrir de nouveaux langages visuels.",
     "contact.title": "Un projet<br>en tête ? Créons quelque chose de différent.",
-    "contact.mail": "M’écrire", "contact.copy": "Copier l’adresse e-mail", "contact.copied": "Adresse e-mail copiée", "contact.ig": "Instagram",
+    "contact.mail": "M’écrire", "contact.copy": "Copier l’adresse e-mail", "contact.copied": "Adresse e-mail copiée", "contact.ig": "Instagram", "contact.open": "Ouvert aux commandes : covers, affiches, motion.", "form.title": "Écris-moi", "form.name": "Ton nom", "form.reply": "Comment te répondre ?", "form.reply.ph": "E-mail, Discord, Instagram…", "form.msg": "Message", "form.msg.ph": "Parle-moi de ton projet…", "form.send": "Envoyer le message", "form.sending": "Envoi…", "form.ok": "Message envoyé. Je te réponds bientôt.", "form.err": "Une erreur est survenue. Écris-moi directement par e-mail.", "form.empty": "Remplis tous les champs.", "form.mailto": "Ton application mail s’ouvre…",
     "foot.tag": "Personne ne regarde. Crée quand même.", "foot.credit": "Vibecodé avec Claude",
     "p.no": "N°", "p.year": "Année", "p.cat": "Catégorie", "p.role": "Rôle", "p.role.v": "Design / Direction artistique",
     "p.format": "Format", "p.video": "Vidéo",
@@ -1500,6 +1536,37 @@ function AS(n){return (window.__A&&window.__A[n])||"assets/"+n;}
       e.preventDefault();
       var p = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(mail) : Promise.reject();
       p.then(done, function () { if (legacy()) done(); else location.href = "mailto:" + mail; });   /* no clipboard? fall back to opening the mail app */
+    });
+  })();
+
+  /* ---- contact form: sends through Web3Forms when WEB3FORMS_KEY is set, otherwise opens the mail app ---- */
+  (function () {
+    var f = $("#cform"); if (!f) return;
+    var WEB3FORMS_KEY = "9d184d72-5683-4f0a-afb8-a36aaf70ba01";   /* paste your free access key from web3forms.com here */
+    var MAIL = "contact@nobodyhaterr.dev";
+    var st = $(".cform__status", f), btn = $(".cform__send", f);
+    function say(msg, kind) { st.textContent = msg; st.dataset.s = kind || ""; }
+    f.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var d = new FormData(f); if (d.get("website")) return;
+      var v = { name: (d.get("name") || "").trim(), reply: (d.get("reply") || "").trim(), message: (d.get("message") || "").trim() };
+      var fields = { name: $("#cf-name"), reply: $("#cf-reply"), message: $("#cf-msg") }, first = null;
+      Object.keys(fields).forEach(function (k) {
+        var bad = !v[k]; fields[k].setAttribute("aria-invalid", bad ? "true" : "false"); if (bad && !first) first = fields[k];
+      });
+      if (first) { say(T("form.empty"), "err"); first.focus(); return; }
+      if (!WEB3FORMS_KEY) {
+        location.href = "mailto:" + MAIL + "?subject=" + encodeURIComponent("Portfolio — " + v.name) +
+          "&body=" + encodeURIComponent(v.message + "\n\n— " + v.name + "\n" + v.reply);
+        say(T("form.mailto"), "ok"); return;
+      }
+      btn.disabled = true; say(T("form.sending"));
+      fetch("https://api.web3forms.com/submit", {
+        method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ access_key: WEB3FORMS_KEY, subject: "Portfolio — " + v.name, from_name: "nobodyhaterr.dev", name: v.name, contact: v.reply, message: v.message })
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j.success) throw new Error("fail"); f.reset(); say(T("form.ok"), "ok");
+      }).catch(function () { say(T("form.err"), "err"); }).then(function () { btn.disabled = false; });
     });
   })();
 
