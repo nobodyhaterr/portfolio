@@ -5,7 +5,7 @@ import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, Group, Mesh, PlaneGeometry, BoxGeometry, ExtrudeGeometry, ConeGeometry, CylinderGeometry,
   AdditiveBlending, DoubleSide, Vector4, Points, BufferGeometry, Float32BufferAttribute,
   ShaderMaterial, MeshPhysicalMaterial, MeshStandardMaterial, MeshBasicMaterial, TextureLoader, CanvasTexture,
-  SRGBColorSpace, ACESFilmicToneMapping, PMREMGenerator, Vector2, Vector3, Raycaster, DirectionalLight,
+  SRGBColorSpace, ACESFilmicToneMapping, PMREMGenerator, Vector2, Vector3, Raycaster, DirectionalLight, SpotLight, Matrix3, RepeatWrapping,
   LinearFilter, LinearMipmapLinearFilter, MathUtils, SVGLoader, RoomEnvironment, Reflector
 } from "./vendor/three.min.js";
 
@@ -98,10 +98,10 @@ const state = {
   fade: 0, sheet: false, ready: false, spin: 0, spinV: 0, intro: 0, visible: true, lights: []
 };
 
-let wallStartX = 0, wallEndX = 0, shared, scene, camera, cams = [], art = [], logo, tiles = [], wallMat, wallTitle, motionTitle, placards = [], reflector;
+let logoSpot = null, rim = null, wallStartX = 0, wallEndX = 0, shared, scene, camera, cams = [], art = [], logo, tiles = [], wallMat, wallTitle, motionTitle, placards = [], reflector;
 const pos = new Vector3(), tgt = new Vector3(), tmp = new Vector3();
 const FOV = 32;
-const H_LOGO = 1.6, Y0 = 0, FLOOR = -1.62, CEIL = 2.3, TRACK_Z = 1.5;
+const H_LOGO = 1.6, Y0 = 0, FLOOR = -1.62, CEIL = 2.3, TRACK_Z = 2.1;
 const LUX = 11;   /* lamp power: 1.0 drive puts the wall's centre at about full albedo */
 const MOBILE = matchMedia("(max-width: 700px)").matches;
 
@@ -120,6 +120,11 @@ function buildScene() {
   scene.environmentRotation.set(.35, Math.PI * .82, 0);   /* keep the room's bright panels off the logo's front face */
   pm.dispose();
 
+  logoSpot = new SpotLight(0xfff1de, 0, 9, .5, .8, 2);
+  logoSpot.position.set(0, CEIL - .2, TRACK_Z); logoSpot.target.position.set(0, -.1, 0);
+  scene.add(logoSpot, logoSpot.target);
+  rim = new DirectionalLight(0xff6a3d, 2.2); rim.position.set(2.5, -1.2, -1.5);
+  scene.add(rim);
   const key = new DirectionalLight(0xffffff, 1.4);
   key.position.set(-3, 6, 6);
   scene.add(key);
@@ -161,6 +166,9 @@ function buildScene() {
     uHalo: { value: new Color(0xff6a3d) },
     uHaloI: { value: 0 },
     uLogo: { value: new Vector4(0, .05, H_LOGO * 420 / 562 / 2, H_LOGO / 2) },
+    uLogoC: { value: new Vector3() },
+    uBench: { value: new Vector2(-99, 0) },
+    uLogoR: { value: new Matrix3() },
     uMask: { value: maskTex },
     uTime: { value: 0 }
   };
@@ -168,7 +176,7 @@ function buildScene() {
     #define MAXL ${MAXL}
     uniform vec3 uLF[MAXL]; uniform vec3 uLD[MAXL]; uniform vec2 uLC[MAXL]; uniform float uLI[MAXL];
     uniform vec4 uLB[MAXL]; uniform float uLZ[MAXL]; uniform int uLN;
-    uniform float uAmb; uniform vec3 uHalo; uniform float uHaloI; uniform vec4 uLogo; uniform sampler2D uMask;
+    uniform float uAmb; uniform vec3 uHalo; uniform float uHaloI; uniform vec4 uLogo; uniform sampler2D uMask; uniform vec3 uLogoC; uniform mat3 uLogoR; uniform vec2 uBench;
     varying vec3 vW;
     const vec3 WARM = vec3(1., .955, .89);
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -182,21 +190,26 @@ function buildScene() {
     }
     /* soft shadow of the occluder in front of light i: project P towards the lamp onto the occluder's plane */
     float occl(int i, vec3 P){
-      float z = abs(uLZ[i]); if (z < 1e-4) return 1.;
-      vec3 F = uLF[i]; float t = (z - P.z) / (F.z - P.z);
+      float z = uLZ[i]; if (abs(z) < 1e-4) return 1.;
+      vec3 F = uLF[i]; vec4 b = uLB[i];
+      if (z < 0.) {                                     /* the logo: ray to the lamp against its real, turning plane */
+        vec3 n = vec3(uLogoR[0][2], uLogoR[1][2], uLogoR[2][2]);
+        float den = dot(F - P, n); if (abs(den) < 1e-4) return 1.;
+        float t = dot(uLogoC - P, n) / den;
+        if (t <= 0. || t >= 1.) return 1.;
+        vec3 lq = uLogoR * (P + t * (F - P) - uLogoC);
+        vec2 uv = lq.xy / (b.zw * 3.) + .5;
+        float pen = .03 + .16 * t / (1. - t);          /* penumbra grows with the gap between logo and wall */
+        float lod = log2(max(1., pen * 220.));
+        float m = texture2D(uMask, clamp(uv, 0., 1.), lod).r;
+        return 1. - m * .6;
+      }
+      float t = (z - P.z) / (F.z - P.z);
       if (t <= 0. || t >= 1.) return 1.;
       vec3 Q = P + t * (F - P);
-      float pen = .006 + t * .32;                       /* the lamp has a size: the further, the softer */
-      vec4 b = uLB[i];
-      float inside;
-      if (uLZ[i] < 0.) {                                /* the logo: its own silhouette */
-        vec2 uv = (Q.xy - b.xy) / (b.zw * 2.) + .5;
-        inside = (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) ? 0. : texture2D(uMask, uv, 1.5 + t * 30.).r;
-      } else {
-        vec2 q = abs(Q.xy - b.xy) - b.zw;
-        inside = 1. - smoothstep(-pen, pen, max(q.x, q.y));
-      }
-      return 1. - inside * .9;
+      float pen = .012 + .22 * t / (1. - t);
+      vec2 q = abs(Q.xy - b.xy) - b.zw;
+      return 1. - (1. - smoothstep(-pen, pen, max(q.x, q.y))) * .55;
     }`;
   const VS = `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
   const F0 = FLOOR.toFixed(3), C0 = CEIL.toFixed(3);
@@ -244,6 +257,13 @@ function buildScene() {
         E += uHalo * uHaloI * .18 * exp(-dot(dh, dh));
         float m = fbm(P.xz * vec2(.8, 1.1)) * .55 + fbm(P.xz * 6.) * .3 + noise(P.xz * 80.) * .15;
         float ao = mix(.4, 1., smoothstep(0., .45, P.z));
+        /* saw-cut joints in the concrete, every 2.4 m */
+        vec2 jg = abs(fract(P.xz / 2.4 + vec2(.5, .0)) - .5) * 2.4;
+        float joint = 1. - .45 * (1. - smoothstep(.0, .012, min(jg.x, jg.y)));
+        /* contact shadow under the bench */
+        vec2 bq = abs(P.xz - uBench.xy) - vec2(.86, .2);
+        float bs = 1. - .7 * (1. - smoothstep(-.05, .32, max(bq.x, bq.y)));
+        ao *= joint * bs;
         float far = 1. - smoothstep(5., ${DEPTH - 2}., P.z);
         vec3 c = vec3(.11, .107, .102) * (.8 + .4 * m) * E * ao * far;
         gl_FragColor = vec4(c, ${MOBILE ? "1." : "mix(.78, .9, m)"});
@@ -324,6 +344,7 @@ function buildScene() {
   const seat = new Mesh(new BoxGeometry(1.7, .06, .42), wood); seat.position.y = FLOOR + .44; bench.add(seat);
   [-.72, .72].forEach((dx) => { const leg = new Mesh(new BoxGeometry(.05, .41, .38), dark); leg.position.set(dx, FLOOR + .205, 0); bench.add(leg); });
   bench.position.set(benchX, 0, 3.1);
+  shared.uBench.value.set(benchX, 3.1);
   scene.add(bench);
 
   buildLogo();
@@ -343,10 +364,11 @@ function buildScene() {
 
 /* the mark's silhouette, for the shadow the logo casts on the wall (mipmapped: blur for free) */
 function markMask() {
-  const c = document.createElement("canvas"); c.width = 210; c.height = 281;
+  const c = document.createElement("canvas"); c.width = 256; c.height = 512;
   const x = c.getContext("2d");
   x.fillStyle = "#000"; x.fillRect(0, 0, c.width, c.height);
-  x.scale(c.width / 420, c.height / 562);
+  x.translate(c.width / 6, c.height / 6);                       /* a third of padding: blur never meets the edge */
+  x.scale(c.width / 1.5 / 420, c.height / 1.5 / 562);
   x.fillStyle = "#fff";
   x.fill(new Path2D("M0 0H278V70A72 72 0 0 0 350 142H420V420H208A72 72 0 0 0 136 492V562H0V425H68.5A73.5 73.5 0 0 0 68.5 278H0Z M136 136H210A74 74 0 0 1 284 210V283H210A74 74 0 0 1 136 209Z"), "evenodd");
   const t = new CanvasTexture(c);
@@ -394,6 +416,29 @@ function buildDust() {
 }
 
 /* ---------- the mark, extruded; four tiles carve it out of a solid block on arrival ---------- */
+function brushedMaps() {
+  /* horizontal brushing, a few deeper scratches, and a faint machined ring pattern; tiled across the mark */
+  const n = 512, c = document.createElement("canvas"); c.width = c.height = n;
+  const x = c.getContext("2d");
+  x.fillStyle = "#8a8a8a"; x.fillRect(0, 0, n, n);
+  for (let i = 0; i < 2600; i++) {
+    const y = Math.random() * n, l = 40 + Math.random() * 380, x0 = Math.random() * n, v = 110 + Math.random() * 60 | 0;
+    x.strokeStyle = `rgba(${v},${v},${v},${.08 + Math.random() * .18})`; x.lineWidth = Math.random() < .9 ? 1 : 2;
+    x.beginPath(); x.moveTo(x0, y); x.lineTo(x0 + l, y + (Math.random() - .5) * 1.2); x.stroke();
+    x.beginPath(); x.moveTo(x0 - n, y); x.lineTo(x0 - n + l, y); x.stroke();
+  }
+  for (let i = 0; i < 26; i++) {
+    const y = Math.random() * n, x0 = Math.random() * n;
+    x.strokeStyle = `rgba(230,230,230,${.15 + Math.random() * .2})`; x.lineWidth = .7;
+    x.beginPath(); x.moveTo(x0, y); x.lineTo(x0 + 60 + Math.random() * 200, y + (Math.random() - .5) * 30); x.stroke();
+  }
+  const id = x.getImageData(0, 0, n, n), d = id.data;
+  for (let i = 0; i < d.length; i += 4) { const g = (Math.random() - .5) * 26; d[i] += g; d[i + 1] += g; d[i + 2] += g; }
+  x.putImageData(id, 0, 0);
+  const rough = new CanvasTexture(c), bump = new CanvasTexture(c);
+  [rough, bump].forEach((t) => { t.wrapS = t.wrapT = RepeatWrapping; t.repeat.set(1 / 300, 1 / 300); t.anisotropy = 8; });
+  return { rough, bump };
+}
 function buildLogo() {
   const MARK = "M0 0H278V70A72 72 0 0 0 350 142H420V420H208A72 72 0 0 0 136 492V562H0V425H68.5A73.5 73.5 0 0 0 68.5 278H0Z M136 136H210A74 74 0 0 1 284 210V283H210A74 74 0 0 1 136 209Z";
   const TILES = [
@@ -411,7 +456,12 @@ function buildLogo() {
     g.scale(sc, -sc, -sc);                       /* flip y (svg is y-down) and z together: a rotation, so faces keep their winding */
     return g;
   };
-  const mat = new MeshPhysicalMaterial({ color: 0x222226, metalness: .8, roughness: .42, clearcoat: .7, clearcoatRoughness: .3, envMapIntensity: .5 });
+  const maps = brushedMaps();
+  const mat = new MeshPhysicalMaterial({
+    color: 0x232327, metalness: 1, roughness: .5, roughnessMap: maps.rough, bumpMap: maps.bump, bumpScale: .4,
+    anisotropy: .8, anisotropyRotation: 0, clearcoat: 1, clearcoatRoughness: .08,
+    sheen: .15, sheenColor: new Color(0xff8a5c), sheenRoughness: .5, envMapIntensity: 1.1
+  });
   logo = new Group();
   const mark = new Mesh(geo(MARK, "evenodd"), mat);
   mark.userData.logo = true;
@@ -652,9 +702,13 @@ function update(dt) {
   const idle = RM.matches ? 0 : Math.sin(t * .45) * .32 * h1;
   logo.rotation.y = idle + state.mouseS.x * .35 * h1 * par + state.spin;
   logo.rotation.x = -state.mouseS.y * .18 * h1 * par + (RM.matches ? 0 : Math.sin(t * .6) * .04 * h1);
-  logo.position.z = MathUtils.lerp(.55, .2, smooth(0, 1, h));
+  logo.position.z = MathUtils.lerp(.55, .13, smooth(0, 1, h));
   logo.position.y = Y0 + .05 + (RM.matches ? 0 : Math.sin(t * .9) * .025 * h1);
-  drive(state.fx.logo, lights * .95, [0, logo.position.y, H_LOGO * 420 / 562 / 2, H_LOGO / 2, -logo.position.z]);
+  logo.updateMatrixWorld();
+  U.uLogoC.value.setFromMatrixPosition(logo.matrixWorld);
+  U.uLogoR.value.setFromMatrix4(logo.matrixWorld).transpose();
+  drive(state.fx.logo, lights * .95, [0, 0, H_LOGO * 420 / 562 / 2, H_LOGO / 2, -1]);
+  if (logoSpot) { logoSpot.intensity = lights * 26; rim.intensity = 2.2 * (1 - lights); }
   U.uHaloI.value = .55 * (1 - lights * .9);
 
   /* carve: the tiles leave the block once, just after the reveal */
@@ -695,7 +749,7 @@ function update(dt) {
     u.uLight.value = (w.motion ? .06 : .02) + Lt * (w.motion ? 1.02 : 1.0);
     u.uHover.value = RM.matches ? 0 : w.hov;
     u.uTime.value = t;
-    w.g.position.z = .05 + .045 / 2 + fo * .12 + w.hov * .05;
+    w.g.position.z = .05 + .045 / 2 + fo * .05 + w.hov * .04;
     const tilt = RM.matches ? 0 : 1;
     w.g.rotation.y = MathUtils.lerp(w.g.rotation.y, (state.hover === w ? state.mouseS.x * .1 : 0) * tilt, .1);
     w.g.rotation.x = MathUtils.lerp(w.g.rotation.x, (state.hover === w ? -state.mouseS.y * .07 : 0) * tilt, .1);
