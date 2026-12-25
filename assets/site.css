@@ -130,10 +130,10 @@ html:not(.is-loading) .loader { opacity: 0; visibility: hidden; }
 .cue i::after { content: ""; position: absolute; left: 50%; top: .5rem; width: 3px; height: .5rem; margin-left: -1.5px; border-radius: 3px; background: var(--ink); animation: wheel 1.8s var(--ease) infinite; }
 @keyframes wheel { 0% { opacity: 0; transform: translateY(-3px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(10px); } }
 .panel--side { left: var(--gut); bottom: clamp(1.75rem, 6vh, 3.5rem); display: grid; gap: 1rem; max-width: min(28rem, 80vw); }
-.panel--end { left: 50%; bottom: clamp(3rem, 12vh, 7rem); translate: -50% 0; width: min(40rem, calc(100% - 2 * var(--gut))); display: grid; justify-items: center; text-align: center; gap: 1.25rem; }
-.panel--end .sub { max-width: 30ch; }
-.panel--end::before { content: ""; position: absolute; inset: -30% -25%; z-index: -1; background: radial-gradient(closest-side, rgb(9 9 10 / .7), transparent); }
 
+.panel--next { left: 50%; bottom: clamp(2rem, 7vh, 4rem); translate: -50% 0; }
+.cue--c { flex-direction: column; gap: .75rem; font: 600 .6875rem/1 var(--ui); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); }
+.cue--c i { width: 1.625rem; height: 2.625rem; }
 .cap { left: var(--gut); bottom: clamp(1.75rem, 6vh, 3.5rem); display: grid; gap: .5rem; max-width: min(26rem, 80vw); }
 .cap__n { font: 600 .75rem/1 var(--ui); letter-spacing: .14em; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .cap__n b { color: var(--ember); font-weight: 600; }
@@ -178,7 +178,7 @@ html:not(.is-loading) .loader { opacity: 0; visibility: hidden; }
 
 /* ---------- sections after the stage ---------- */
 .sec { position: relative; z-index: 2; padding: var(--sec) var(--gut) 0; background: var(--void); }
-.index { background: linear-gradient(transparent, var(--void) 22rem); padding-top: calc(var(--sec) + 6rem); }
+.index { background: linear-gradient(transparent, var(--void) 14rem); padding-top: calc(var(--sec) * .75); }
 .sec__head { display: grid; gap: 1.5rem; margin-bottom: clamp(3rem, 7vw, 6rem); }
 
 /* index rows */

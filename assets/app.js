@@ -2,7 +2,8 @@
    One fixed WebGL canvas; the page scroll moves the camera along a gallery wall.
    Content lives in assets/content.js. No build step: three.js is vendored in assets/vendor. */
 import {
-  WebGLRenderer, Scene, PerspectiveCamera, Color, Group, Mesh, PlaneGeometry, BoxGeometry, ExtrudeGeometry,
+  WebGLRenderer, Scene, PerspectiveCamera, Color, Group, Mesh, PlaneGeometry, BoxGeometry, ExtrudeGeometry, ConeGeometry, CylinderGeometry,
+  AdditiveBlending, DoubleSide,
   ShaderMaterial, MeshPhysicalMaterial, MeshStandardMaterial, MeshBasicMaterial, TextureLoader, CanvasTexture,
   SRGBColorSpace, ACESFilmicToneMapping, PMREMGenerator, Vector2, Vector3, Raycaster, DirectionalLight,
   LinearFilter, LinearMipmapLinearFilter, MathUtils, SVGLoader, RoomEnvironment, Reflector
@@ -25,7 +26,7 @@ let LANG = "en";
 try { LANG = localStorage.getItem("lang"); } catch (e) {}
 if (LANG !== "fr" && LANG !== "en") LANG = (navigator.language || "").toLowerCase().startsWith("fr") ? "fr" : "en";
 const T = (k) => ((STR[LANG] && STR[LANG][k]) || STR.en[k] || k)
-  .replace("{g}", String(S.projects.length)).replace("{m}", String(S.videos.length + (S.external || []).length));
+  .replace("{g}", String(graphics.length)).replace("{m}", String(motion.length));
 const loc = (o) => (o ? o[LANG] || o.en : "");
 function applyI18n(r = document) {
   $$("[data-i18n]", r).forEach((e) => { e.textContent = T(e.dataset.i18n); });
@@ -34,13 +35,16 @@ function applyI18n(r = document) {
 }
 
 /* ================================================================= works */
-const works = [
-  ...S.projects.map((d, i) => ({ kind: "p", i, d, ratio: d.ratio || [1, 1], tex: d.slides.map((s) => `assets/${s.src}-s.webp`) })),
-  ...S.videos.map((d, i) => ({ kind: "v", i, d, ratio: [16, 9], tex: d.yt.map((id) => `assets/yt-${id}.webp`) })),
-  ...(S.external || []).map((d, i) => ({ kind: "x", i, d, ratio: [16, 9], tex: (d.slides || []).map((s) => `assets/${s.src}-s.webp`) }))
-];
-works.forEach((w, n) => { w.no = n + 1; w.slug = slug(w.d.title); w.motion = w.kind !== "p"; });
-const graphics = works.filter((w) => !w.motion), motion = works.filter((w) => w.motion);
+/* `wall: true` hangs a work on the 3D wall, `index: true` lists it in the Index; a work with neither is not shown. */
+const onWall = (d) => d.wall !== false, inIndex = (d) => !!d.index;
+const proj = S.projects.filter((d) => onWall(d) || inIndex(d)).map((d) => ({ kind: "p", d, ratio: d.ratio || [1, 1], tex: d.slides.map((s) => `assets/${s.src}-s.webp`) }));
+const vids = S.videos.filter((d) => onWall(d) || inIndex(d)).map((d) => ({ kind: "v", d, ratio: [16, 9], tex: d.yt.map((id) => `assets/yt-${id}.webp`) }));
+const graphics = proj.filter((w) => onWall(w.d)), motion = vids.filter((w) => onWall(w.d));
+const works = [...graphics, ...motion, ...proj.filter((w) => !onWall(w.d)), ...vids.filter((w) => !onWall(w.d))];
+works.forEach((w, n) => { w.no = n + 1; w.slug = slug(w.d.title); w.motion = w.kind === "v"; });
+const hung = [...graphics, ...motion], listed = works.filter((w) => inIndex(w.d));
+hung.forEach((w, k) => { w.wallNo = k + 1; });
+listed.forEach((w, k) => { w.ixNo = k + 1; });
 const catOf = (w) => loc(w.d.cat);
 
 /* Stops: one viewport of scroll each. */
@@ -53,7 +57,8 @@ const stopOf = (key) => stops.findIndex((s) => s.key === key);
 
 /* ================================================================== DOM */
 const track = $("#track"), hud = $("#hud"), canvas = $("#gl"), bar = $("#bar");
-track.style.setProperty("--n", N + 1);
+const TAIL = .55;                         /* scroll left after the last stop, before the index arrives */
+track.style.setProperty("--n", N + TAIL);
 const panels = $$(".panel", hud).map((el) => ({ el, i: stopOf(el.dataset.stop) }));
 const caps = stops.filter((s) => s.w).map((s) => {
   const el = document.createElement("div");
@@ -64,7 +69,7 @@ const caps = stops.filter((s) => s.w).map((s) => {
 });
 function renderCaps() {
   caps.forEach(({ el, w }) => {
-    el.innerHTML = `<p class="cap__n"><b>${pad(w.no)}</b> / ${pad(works.length)}</p>
+    el.innerHTML = `<p class="cap__n"><b>${pad(w.wallNo)}</b> / ${pad(hung.length)}</p>
       <h3 class="cap__t">${esc(w.d.title)}</h3>
       <p class="cap__m">${esc(catOf(w))} · ${esc(w.d.year)}</p>
       <a class="btn btn--ghost cap__a" href="#/${w.slug}" data-open="${w.no}"><span>${T(w.motion ? "cap.watch" : "cap.view")}</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>`;
@@ -96,7 +101,7 @@ const state = {
 let scene, camera, cams = [], art = [], logo, tiles = [], wallMat, wallTitle, motionTitle, placards = [], reflector;
 const pos = new Vector3(), tgt = new Vector3(), tmp = new Vector3();
 const FOV = 32;
-const H_LOGO = 1.6, Y0 = 0, FLOOR = -1.62;
+const H_LOGO = 1.6, Y0 = 0, FLOOR = -1.62, CEIL = 2.3, TRACK_Z = 1.5;
 const MOBILE = matchMedia("(max-width: 700px)").matches;
 
 function buildScene() {
@@ -111,6 +116,7 @@ function buildScene() {
   camera = new PerspectiveCamera(FOV, innerWidth / innerHeight, 0.1, 200);
   const pm = new PMREMGenerator(gl);
   scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentRotation.set(.35, Math.PI * .82, 0);   /* keep the room's bright panels off the logo's front face */
   pm.dispose();
 
   const key = new DirectionalLight(0xffffff, 1.4);
@@ -132,78 +138,166 @@ function buildScene() {
     x += 1.1; motionX = x; x += 4.4;
     motion.forEach((w, k) => { const [ww, hh] = size(w); if (k) x += ww / 2; else x += ww / 2 - 1.45; w.x = x; w.wd = ww; w.ht = hh; x += ww / 2 + 1.8; });
   }
-  const wallEnd = x + 4, wallStart = -7;
+  const wallEnd = x + 3.2, wallStart = -4.5;
   state.layout = { titleX, motionX, wallStart, wallEnd };
 
-  /* ---------- the wall: one plane, lit by soft pools computed in the shader ---------- */
-  const MAXP = 24;
+  /* ---------- the room ---------- */
+  const MAXP = 24, midX = (wallStart + wallEnd) / 2, len = wallEnd - wallStart, DEPTH = 16;
+  const shared = {
+    uP: { value: Array.from({ length: MAXP }, () => new Vector3()) },
+    uS: { value: Array.from({ length: MAXP }, () => new Vector2(1, 1)) },
+    uI: { value: new Float32Array(MAXP) },
+    uN: { value: 0 },
+    uAmb: { value: 0 },
+    uHalo: { value: new Color(0xff6a3d) },
+    uHaloK: { value: 1 }
+  };
+  const GLSL_COMMON = `
+    #define MAXP ${MAXP}
+    uniform vec3 uP[MAXP]; uniform vec2 uS[MAXP]; uniform float uI[MAXP]; uniform int uN; uniform float uAmb; uniform vec3 uHalo; uniform float uHaloK;
+    varying vec3 vW;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+      return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+    float fbm(vec2 p){ return .5*noise(p) + .25*noise(p*2.03) + .125*noise(p*4.01) + .0625*noise(p*8.07); }
+    vec3 tintOf(int i){ return i == 0 ? mix(vec3(1.), uHalo, uHaloK) : vec3(1.); }`;
+  const VS = `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+  const F0 = FLOOR.toFixed(3), C0 = CEIL.toFixed(3);
+
+  /* the wall: soft plaster, each work under its own scalloped spot (a gallery spot draws a bright
+     ellipse with a crisp top edge and a long soft tail), darker in the corners */
   wallMat = new ShaderMaterial({
-    uniforms: {
-      uP: { value: Array.from({ length: MAXP }, () => new Vector3()) },
-      uS: { value: Array.from({ length: MAXP }, () => new Vector2(1, 1)) },
-      uI: { value: new Float32Array(MAXP) },
-      uN: { value: 0 },
-      uAmb: { value: 0 },
-      uHalo: { value: new Color(0xff6a3d) },
-      uHaloK: { value: 1 }
-    },
-    vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `
-      #define MAXP ${MAXP}
-      uniform vec3 uP[MAXP]; uniform vec2 uS[MAXP]; uniform float uI[MAXP]; uniform int uN; uniform float uAmb; uniform vec3 uHalo; uniform float uHaloK;
-      varying vec3 vW;
-      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
-        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+    uniforms: shared, vertexShader: VS, toneMapped: false,
+    fragmentShader: GLSL_COMMON + `
       void main(){
         vec2 p = vW.xy; vec3 L = vec3(uAmb);
         for (int i = 0; i < MAXP; i++) {
           if (i >= uN) break;
           vec2 d = (p - uP[i].xy) / uS[i];
-          d.y *= d.y > 0. ? 1.25 : .85;                       /* the light comes from above: tighter on top, longer tail below */
-          float k = exp(-dot(d, d) * 1.6) * uI[i];
-          vec3 tint = i == 0 ? mix(vec3(1.), uHalo, uHaloK) : vec3(1.);
-          L += tint * k;
+          float r = length(d * vec2(1., d.y > 0. ? 1.3 : .8));
+          float scallop = 1. - smoothstep(.78, 1.02, r);
+          float core = exp(-r * r * 2.2);
+          L += tintOf(i) * uI[i] * (core * .85 + scallop * .45);
         }
-        float plaster = .92 + .08 * noise(p * 38.) + .05 * noise(p * 3.1);
-        float floorFade = smoothstep(${FLOOR.toFixed(2)}, ${(FLOOR + 1.4).toFixed(2)}, p.y) * .45 + .55;
-        vec3 albedo = vec3(.11, .108, .105) * plaster;
-        vec3 c = albedo * L * floorFade + vec3(.0028);
+        /* a faint wash from the track above */
+        L += uAmb * 1.2 * smoothstep(${C0} - 1.1, ${C0}, p.y);
+        float plaster = .9 + .07 * fbm(p * 9.) + .05 * noise(p * 61.);
+        float ao = mix(.45, 1., smoothstep(${F0}, ${F0} + .7, p.y)) * mix(.55, 1., smoothstep(${C0}, ${C0} - .5, p.y));
+        vec3 albedo = vec3(.128, .124, .118) * plaster;
+        vec3 c = albedo * L * ao + vec3(.0022);
         gl_FragColor = vec4(c, 1.);
         #include <colorspace_fragment>
-      }`,
-    toneMapped: false
+      }`
   });
-  const wall = new Mesh(new PlaneGeometry(wallEnd - wallStart + 40, 30), wallMat);
-  wall.position.set((wallStart + wallEnd) / 2, FLOOR + 15, 0);
+  const wall = new Mesh(new PlaneGeometry(len, CEIL - FLOOR), wallMat);
+  wall.position.set(midX, (CEIL + FLOOR) / 2, 0);
   scene.add(wall);
 
-  /* ---------- floor: a dark, slightly glossy reflection (skipped on phones) ---------- */
+  /* plinth along the foot of the wall */
+  const dark = new MeshStandardMaterial({ color: 0x0a0a0b, roughness: .5, metalness: .1, envMapIntensity: .35 });
+  const plinth = new Mesh(new BoxGeometry(len, .09, .02), new MeshBasicMaterial({ color: 0x050506, toneMapped: false }));
+  plinth.position.set(midX, FLOOR + .045, .01);
+  scene.add(plinth);
+
+  /* the floor: polished concrete. On large screens a half-resolution mirror sits under a
+     translucent concrete layer, so the works and their light pools reflect softly. */
+  const floorMat = new ShaderMaterial({
+    uniforms: shared, vertexShader: VS, toneMapped: false, transparent: !MOBILE, depthWrite: false,
+    fragmentShader: GLSL_COMMON + `
+      void main(){
+        vec2 p = vW.xz; vec3 L = vec3(uAmb * .8);
+        for (int i = 0; i < MAXP; i++) {
+          if (i >= uN) break;
+          vec2 d = vec2((p.x - uP[i].x) / (uS[i].x * 1.15), (p.y - 1.05) / 1.25);
+          L += tintOf(i) * uI[i] * exp(-dot(d, d) * 1.7) * .55;
+        }
+        float m = fbm(p * vec2(.9, 1.2)) * .5 + fbm(p * 7.) * .3 + noise(p * 70.) * .2;
+        vec3 albedo = vec3(.085, .083, .08) * (.78 + .44 * m);
+        float ao = mix(.35, 1., smoothstep(0., .5, p.y));
+        float far = 1. - smoothstep(4., ${DEPTH - 2}., p.y);
+        vec3 c = albedo * L * ao * far + vec3(.0016);
+        float a = ${MOBILE ? "1." : "mix(.8, .92, m)"};
+        gl_FragColor = vec4(c, a);
+        #include <colorspace_fragment>
+      }`
+  });
   if (!MOBILE) {
-    reflector = new Reflector(new PlaneGeometry(wallEnd - wallStart + 40, 60), {
-      textureWidth: Math.round(innerWidth * .5), textureHeight: Math.round(innerHeight * .5), color: 0x202020
+    reflector = new Reflector(new PlaneGeometry(len, DEPTH), {
+      textureWidth: Math.round(innerWidth * .5), textureHeight: Math.round(innerHeight * .5), color: 0x9a9a9a
     });
     reflector.rotation.x = -Math.PI / 2;
-    reflector.position.set((wallStart + wallEnd) / 2, FLOOR, 30);
+    reflector.position.set(midX, FLOOR - .001, DEPTH / 2);
     scene.add(reflector);
-    const fc = document.createElement("canvas"); fc.width = 4; fc.height = 256;
-    const fx = fc.getContext("2d"), g = fx.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0, "rgba(9,9,10,.35)"); g.addColorStop(.12, "rgba(9,9,10,.72)"); g.addColorStop(.4, "rgba(9,9,10,.97)"); g.addColorStop(1, "rgba(9,9,10,1)");
-    fx.fillStyle = g; fx.fillRect(0, 0, 4, 256);
-    const ft = new CanvasTexture(fc); ft.colorSpace = SRGBColorSpace;
-    const veil = new Mesh(new PlaneGeometry(wallEnd - wallStart + 40, 60), new MeshBasicMaterial({ map: ft, transparent: true, depthWrite: false, toneMapped: false }));
-    veil.rotation.x = -Math.PI / 2;
-    veil.position.set((wallStart + wallEnd) / 2, FLOOR + .002, 30);
-    scene.add(veil);
-  } else {
-    const floor = new Mesh(new PlaneGeometry(200, 60), new MeshBasicMaterial({ color: 0x070708, toneMapped: false }));
-    floor.rotation.x = -Math.PI / 2; floor.position.set(0, FLOOR, 30); scene.add(floor);
   }
+  const floor = new Mesh(new PlaneGeometry(len, DEPTH), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(midX, FLOOR, DEPTH / 2);
+  floor.renderOrder = 1;
+  scene.add(floor);
+
+  /* ceiling, end walls */
+  const ceilMat = new ShaderMaterial({
+    uniforms: shared, vertexShader: VS, toneMapped: false,
+    fragmentShader: GLSL_COMMON + `
+      void main(){
+        float k = uAmb * (1.2 - smoothstep(0., 7., vW.z) * .8);
+        float seams = 1. - .35 * (1. - smoothstep(.0, .02, abs(fract(vW.x / 1.2) - .5) * 2. - .96));
+        gl_FragColor = vec4(vec3(.06) * k * seams + vec3(.0012), 1.);
+        #include <colorspace_fragment>
+      }`
+  });
+  const ceil = new Mesh(new PlaneGeometry(len, DEPTH), ceilMat);
+  ceil.rotation.x = Math.PI / 2; ceil.position.set(midX, CEIL, DEPTH / 2); scene.add(ceil);
+  const endMat = new MeshBasicMaterial({ color: 0x0b0b0c, toneMapped: false });
+  [[wallStart, Math.PI / 2], [wallEnd, -Math.PI / 2]].forEach(([x, r]) => {
+    const m = new Mesh(new PlaneGeometry(DEPTH, CEIL - FLOOR), endMat);
+    m.rotation.y = r; m.position.set(x, (CEIL + FLOOR) / 2, DEPTH / 2); scene.add(m);
+  });
+
+  /* lighting track: one rail, one fixture per lit thing, each throwing a faint visible beam */
+  const metal = new MeshStandardMaterial({ color: 0x111113, roughness: .32, metalness: .85, envMapIntensity: .7 });
+  const rail = new Mesh(new BoxGeometry(len - .4, .035, .05), metal);
+  rail.position.set(midX, CEIL - .018, TRACK_Z); scene.add(rail);
+  const beamMat = () => new ShaderMaterial({
+    uniforms: { uK: { value: 0 } }, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, toneMapped: false,
+    vertexShader: `varying float vV; varying float vF; void main(){ vV = uv.y; vec4 mv = modelViewMatrix * vec4(position,1.);
+      vec3 n = normalize(normalMatrix * normal); vF = abs(dot(n, normalize(-mv.xyz))); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uK; varying float vV; varying float vF;
+      void main(){ float a = uK * pow(vV, 1.6) * smoothstep(0., .25, vV) * pow(vF, 2.); gl_FragColor = vec4(vec3(1., .96, .9) * a, 1.); }`
+  });
+  state.fixture = (x, ty, spread) => {
+    const g = new Group();
+    const from = new Vector3(x, CEIL - .2, TRACK_Z), to = new Vector3(x, ty, 0);
+    const stem = new Mesh(new CylinderGeometry(.008, .008, .14, 8), metal); stem.position.set(x, CEIL - .1, TRACK_Z); g.add(stem);
+    const can = new Group(); can.position.copy(from);
+    const body = new Mesh(new CylinderGeometry(.045, .052, .17, 24), metal); body.rotation.x = Math.PI / 2; can.add(body);
+    const lens = new Mesh(new CylinderGeometry(.04, .04, .004, 24), new MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
+    lens.rotation.x = Math.PI / 2; lens.position.z = .087; can.add(lens);
+    can.lookAt(to); g.add(can);
+    const h = from.distanceTo(to);
+    const cone = new ConeGeometry(spread, h, 48, 1, true);
+    cone.translate(0, -h / 2, 0); cone.rotateX(-Math.PI / 2);
+    const beam = new Mesh(cone, beamMat()); beam.position.copy(from); beam.lookAt(to); beam.renderOrder = 3;
+    g.add(beam); scene.add(g);
+    return { lens: lens.material, beam: beam.material };
+  };
+
+  /* a bench, because people sit in front of the works */
+  const benchX = graphics.length > 2 ? (graphics[1].x + graphics[2].x) / 2 : (graphics[0] ? graphics[0].x + 2 : 6);
+  const wood = new MeshStandardMaterial({ color: 0x2a221c, roughness: .55, metalness: 0, envMapIntensity: .5 });
+  const bench = new Group();
+  const seat = new Mesh(new BoxGeometry(1.7, .06, .42), wood); seat.position.y = FLOOR + .44; bench.add(seat);
+  [-.72, .72].forEach((dx) => { const leg = new Mesh(new BoxGeometry(.05, .41, .38), dark); leg.position.set(dx, FLOOR + .205, 0); bench.add(leg); });
+  bench.position.set(benchX, 0, 3.1);
+  scene.add(bench);
 
   buildLogo();
   buildWorks();
   wallTitle = textPlane(3.7, 1.85, drawWallTitle); wallTitle.mesh.position.set(titleX + .15, .05, .01);
   if (motion.length) { motionTitle = textPlane(3.7, 1.85, drawMotionTitle); motionTitle.mesh.position.set(motionX + 1.4, .05, .01); }
+  const fx = state.fixture;
+  state.fx = { logo: fx(0, .2, 1.05), title: fx(titleX + .15, .1, 1.25), motion: motion.length ? fx(motionX + 1.4, .1, 1.25) : null };
+  works.forEach((w) => { if (w.g) w.fx = fx(w.x, Y0 + w.ht * .12, Math.max(w.wd, w.ht) * .5 + .3); });
   layoutCams();
 }
 
@@ -225,7 +319,7 @@ function buildLogo() {
     g.scale(sc, -sc, -sc);                       /* flip y (svg is y-down) and z together: a rotation, so faces keep their winding */
     return g;
   };
-  const mat = new MeshPhysicalMaterial({ color: 0x2c2c30, metalness: .88, roughness: .36, clearcoat: 1, clearcoatRoughness: .2, envMapIntensity: .8 });
+  const mat = new MeshPhysicalMaterial({ color: 0x222226, metalness: .8, roughness: .42, clearcoat: .7, clearcoatRoughness: .3, envMapIntensity: .5 });
   logo = new Group();
   const mark = new Mesh(geo(MARK, "evenodd"), mat);
   mark.userData.logo = true;
@@ -291,9 +385,7 @@ function buildWorks() {
     const thick = w.motion ? .08 : .045;
     const block = new Mesh(new BoxGeometry(w.wd + (w.motion ? .1 : 0), w.ht + (w.motion ? .1 : 0), thick), w.motion ? bezel : side);
     g.add(block);
-    const texs = w.tex.length ? w.tex.map((u) => tex(u, () => { if (w.kind === "x") useFallback(w); })) : [];
-    w.texs = texs;
-    if (w.kind === "x" && !texs.length) w.texs = [fallbackTexture(w)];
+    w.texs = w.tex.map((u) => tex(u));
     const mat = new ShaderMaterial({
       uniforms: { uA: { value: w.texs[0] }, uB: { value: w.texs[1] || w.texs[0] }, uMix: { value: 0 }, uLight: { value: 0 }, uHover: { value: 0 }, uTime: { value: 0 }, uScan: { value: w.motion ? 1 : 0 } },
       vertexShader: ART_VS, fragmentShader: ART_FS, toneMapped: false
@@ -314,28 +406,6 @@ function buildWorks() {
     art.push(face);
   });
 }
-function useFallback(w) {
-  if (w.fb) return;
-  const t = fallbackTexture(w); w.texs = [t]; w.mat.uniforms.uA.value = t; w.mat.uniforms.uB.value = t;
-}
-/* External project without photos yet: the mark, drawn as if projection-mapped onto a facade. */
-function fallbackTexture(w) {
-  w.fb = true;
-  const c = document.createElement("canvas"); c.width = 1600; c.height = 900;
-  const x = c.getContext("2d");
-  x.fillStyle = "#04060c"; x.fillRect(0, 0, 1600, 900);
-  x.strokeStyle = "rgba(80,140,255,.08)"; x.lineWidth = 1;
-  for (let i = 0; i < 1600; i += 40) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 900); x.stroke(); }
-  for (let i = 0; i < 900; i += 40) { x.beginPath(); x.moveTo(0, i); x.lineTo(1600, i); x.stroke(); }
-  const p = new Path2D("M0 0H278V70A72 72 0 0 0 350 142H420V420H208A72 72 0 0 0 136 492V562H0V425H68.5A73.5 73.5 0 0 0 68.5 278H0Z M136 136H210A74 74 0 0 1 284 210V283H210A74 74 0 0 1 136 209Z");
-  x.save(); x.translate(800 - 210 * 1.05, 450 - 281 * 1.05); x.scale(1.05, 1.05);
-  x.shadowColor = "rgba(70,130,255,.9)"; x.shadowBlur = 40; x.strokeStyle = "rgba(150,190,255,.95)"; x.lineWidth = 3;
-  x.stroke(p); x.shadowBlur = 90; x.stroke(p); x.restore();
-  x.fillStyle = "rgba(170,200,255,.75)"; x.font = "600 30px -apple-system, Helvetica, Arial, sans-serif";
-  x.fillText(w.d.title.toUpperCase().slice(0, 60), 60, 840);
-  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t;
-}
-
 /* ---------- typography printed on the wall ---------- */
 function textPlane(w, h, draw) {
   const c = document.createElement("canvas");
@@ -367,7 +437,7 @@ function drawMotionTitle(x, W, H) { wallType(x, W, H, T("motion.kicker"), [T("mo
 function drawPlacard(x, W, H, w) {
   if ("letterSpacing" in x) x.letterSpacing = "2px";
   x.fillStyle = "rgba(240,240,242,.45)"; x.font = `600 17px ${UI}`;
-  x.fillText(pad(w.no), 0, 24);
+  x.fillText(pad(w.wallNo), 0, 24);
   if ("letterSpacing" in x) x.letterSpacing = "0px";
   x.fillStyle = "#f2f2f4"; x.font = `600 25px ${UI}`;
   const words = w.d.title.split(" "); let line = "", y = 64;
@@ -398,9 +468,10 @@ function layoutCams() {
       const d = fit(portrait ? 4.2 : 8, 3, .9, .98);
       c.tgt.set(L.motionX + (portrait ? 1.6 : 2.6), Y0 - .1, 0); c.pos.set(L.motionX + (portrait ? 1.2 : 1.4), Y0 + .35, d);
     } else if (s.key === "end") {
-      /* look back along the whole wall from its far end: the works recede into the dark */
-      const lastX = L.wallEnd - 4;
-      c.tgt.set(lastX - (portrait ? 7 : 10), Y0 - .25, 0); c.pos.set(lastX + (portrait ? 1.2 : 2.4), Y0 + .75, portrait ? 7.5 : 6.2);
+      /* the camera steps back from the last work and turns a little to take in the room */
+      const lw = hung[hung.length - 1];
+      const d = fit(lw.wd, lw.ht, portrait ? .5 : .6, portrait ? .8 : .66);
+      c.tgt.set(lw.x - (portrait ? 2.5 : 4.5), Y0 - .1, 0); c.pos.set(lw.x + (portrait ? .4 : 1), Y0 + .55, d + (portrait ? 3.5 : 4.2));
     } else {
       const w = s.w;
       const d = fit(w.wd, w.ht, portrait ? .5 : .6, portrait ? .8 : .66);
@@ -441,16 +512,16 @@ function frame(now) {
 }
 
 function readScroll() {
-  const vh = track.offsetHeight / (N + 1);
+  const vh = track.offsetHeight / (N + TAIL);
   state.vh = vh;
   const y = scrollY;
   state.sT = clamp(y / vh, 0, N - 1);
   /* fade the stage out while the index slides over it */
   const endY = (N - 1) * vh;
-  state.fade = clamp((y - endY - vh * .35) / (vh * .9));
+  state.fade = clamp((y - endY - vh * .08) / (vh * .62));
   state.visible = state.fade < 1;
   canvas.style.opacity = String(1 - state.fade);
-  bar.classList.toggle("is-solid", y > endY + vh * .6);
+  bar.classList.toggle("is-solid", y > endY + vh * .5);
 }
 
 const plateau = (f) => { const t = smooth(.16, .84, f); return t; };
@@ -471,7 +542,10 @@ function update(dt) {
   const end = stopOf("end"), endF = 1 - smooth(0, .85, Math.abs(s - end));
   const U = wallMat.uniforms;
   let n = 0;
-  const pool = (x, y, sx, sy, I) => { U.uP.value[n].set(x, y, 0); U.uS.value[n].set(sx, sy); U.uI.value[n] = I; n++; };
+  const pool = (x, y, sx, sy, I, f) => {
+    U.uP.value[n].set(x, y, 0); U.uS.value[n].set(sx, sy); U.uI.value[n] = I; n++;
+    if (f) { f.beam.uniforms.uK.value = I * .14; f.lens.color.setScalar(.04 + Math.min(1, I * 1.6)); }
+  };
 
   /* logo: floats and turns in the dark, then settles on the wall */
   const h = clamp(s);
@@ -482,7 +556,8 @@ function update(dt) {
   logo.rotation.x = -state.mouseS.y * .18 * h1 * par + (RM.matches ? 0 : Math.sin(t * .6) * .04 * h1);
   logo.position.z = MathUtils.lerp(.55, .2, smooth(0, 1, h));
   logo.position.y = Y0 + .05 + (RM.matches ? 0 : Math.sin(t * .9) * .025 * h1);
-  pool(0, Y0 + .1, 1.35, 1.6, .55 + lights * .7);
+  pool(0, Y0 + .1, 1.35, 1.6, .55 + lights * .7, null);
+  { const f = state.fx.logo, I = lights * .9; f.beam.uniforms.uK.value = I * .09; f.lens.color.setScalar(.04 + I); }
   U.uHaloK.value = 1 - lights * .85;
 
   /* carve: the tiles leave the block once, just after the reveal */
@@ -502,12 +577,12 @@ function update(dt) {
   const intro = stopOf("intro");
   const tl = lights * (.35 + .65 * Math.max(near(intro, 1.4), endF));
   wallTitle.mat.opacity = tl;
-  pool(state.layout.titleX, Y0 + .1, 2.2, 1.4, tl * .55);
+  pool(state.layout.titleX + .15, Y0 + .1, 2.3, 1.5, tl * .55, state.fx.title);
   if (motionTitle) {
     const mi = stopOf("motion");
     const ml = lights * (.35 + .65 * Math.max(near(mi, 1.4), endF));
     motionTitle.mat.opacity = ml;
-    pool(state.layout.motionX + 1.4, Y0 + .1, 2.2, 1.4, ml * .55);
+    pool(state.layout.motionX + 1.4, Y0 + .1, 2.3, 1.5, ml * .55, state.fx.motion);
   }
 
   /* works */
@@ -531,7 +606,7 @@ function update(dt) {
     w.shadow.position.y = -.06 - fo * .08;
     w.shadow.scale.setScalar(1 + fo * .06);
     w.pl.mat.opacity = Math.max(lights * (.25 + .75 * fo), endF * .7);
-    pool(w.x, Y0 + w.ht * .12, w.wd * .62 + .55, w.ht * .62 + .55, Lt * (w.motion ? .5 : .62));
+    pool(w.x, Y0 + w.ht * .12, w.wd * .62 + .55, w.ht * .62 + .55, Lt * (w.motion ? .5 : .62), w.fx);
     /* variations crossfade while the work is in front of you */
     if (w.texs.length > 1 && !RM.matches) {
       if (fo > .7) {
@@ -545,7 +620,7 @@ function update(dt) {
     }
   });
   U.uN.value = n;
-  U.uAmb.value = .025 + lights * .06 + endF * .03;
+  U.uAmb.value = .014 + lights * .022 + endF * .012;
 }
 
 /* ================================================================== HUD */
@@ -556,7 +631,7 @@ function updateHud() {
     const d = s - i;
     let o = 1 - smooth(.1, .42, Math.abs(d));
     if (i === 0) o = 1 - smooth(.04, .3, s);
-    if (el.dataset.stop === "end") o *= 1 - state.fade;
+    if (el.dataset.stop === "end") o *= 1 - smooth(0, .35, state.fade);
     vis(el, o, d);
   });
   caps.forEach(({ el, i }) => vis(el, 1 - smooth(.1, .4, Math.abs(s - i)), s - i));
@@ -651,10 +726,10 @@ function navCurrent() {
 
 /* ================================================================= index */
 function renderIndex() {
-  $("#ix").innerHTML = works.map((w) => `
+  $("#ix").innerHTML = listed.map((w) => `
     <a class="ix__row" role="listitem" href="#/${w.slug}" data-open="${w.no}" data-peek="${esc(w.tex[0] || "")}">
       <img class="ix__thumb" src="${esc(w.tex[0] || "")}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
-      <span class="ix__n">${pad(w.no)}</span>
+      <span class="ix__n">${pad(w.ixNo)}</span>
       <span class="ix__t">${esc(w.d.title)}</span>
       <span class="ix__c">${esc(catOf(w))}</span>
       <span class="ix__y">${esc(w.d.year)}</span>
@@ -693,8 +768,14 @@ addEventListener("scroll", statementScroll, { passive: true });
 
 /* ================================================================ about */
 function renderAcc() {
-  $("#acc").innerHTML = [0, 1, 2, 3, 4, 5].map((i) => `<details${i === 0 ? " open" : ""}><summary><span>${pad(i + 1)}</span>${esc(T(`d${i}.t`))}</summary><p>${esc(T(`d${i}.p`))}</p></details>`).join("");
+  $("#acc").innerHTML = [0, 1, 2, 3, 4, 5].map((i) => `<details name="disc"${i === 0 ? " open" : ""}><summary><span>${pad(i + 1)}</span>${esc(T(`d${i}.t`))}</summary><p>${esc(T(`d${i}.p`))}</p></details>`).join("");
 }
+
+/* one discipline open at a time (also where <details name> isn't supported) */
+$("#acc").addEventListener("toggle", (e) => {
+  if (!e.target.open) return;
+  $$("#acc details[open]").forEach((d) => { if (d !== e.target) d.open = false; });
+}, true);
 
 /* ================================================================ sheet */
 const sheet = $("#sheet"), sin = $("#sheet-in");
@@ -723,7 +804,7 @@ function buildSheet(w) {
     <article class="sh">
       <div class="sh__media">${view}${thumbs}</div>
       <div class="sh__body">
-        <p class="sh__n"><b>${pad(w.no)}</b> / ${pad(works.length)} · ${esc(catOf(w))}</p>
+        <p class="sh__n"><b>${esc(catOf(w))}</b> · ${esc(d.year)}</p>
         <h2 class="sh__title" id="sh-title">${esc(d.title)}</h2>
         <dl class="sh__meta">${meta}</dl>
         <div class="sh__desc">${loc(d.desc).map((p) => `<p>${esc(p)}</p>`).join("")}</div>
@@ -867,7 +948,7 @@ function setLang(l) {
   root.lang = l;
   $$("[data-lang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === l)));
   applyI18n(); renderCaps(); renderIndex(); renderStatement(); renderAcc(); statementScroll();
-  $$("button", dots).forEach((b) => { const s = stops[+b.dataset.go]; b.setAttribute("aria-label", s.w ? s.w.d.title : T(s.key === "intro" ? "wall.title" : s.key === "motion" ? "motion.title" : "end.kicker")); });
+  $$("button", dots).forEach((b) => { const s = stops[+b.dataset.go]; b.setAttribute("aria-label", s.w ? s.w.d.title : T(s.key === "intro" ? "wall.title" : s.key === "motion" ? "motion.title" : "next.cue")); });
   if (gl) { wallTitle.redraw(); motionTitle && motionTitle.redraw(); placards.forEach((p) => p.redraw()); }
   if (state.sheet && cur) { const i = slideI; buildSheet(cur); setSlide(i); }
 }
