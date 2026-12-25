@@ -27,12 +27,12 @@ window.SITE = {
             "en": "DJ set",
             "fr": "DJ set"
           },
-          "value": "uhateforest, mozart, dimzzoo"
+          "value": "uhateforest, mozart, dimzzoo + guest"
         },
         {
           "label": {
-            "en": "Clothing stand",
-            "fr": "Stand de vêtements"
+            "en": "Pop-up store",
+            "fr": "Pop-up store"
           },
           "value": "Elie"
         }
@@ -41,8 +41,8 @@ window.SITE = {
         {
           "src": "balkis-2",
           "alt": {
-            "en": "Event poster: “O.X kill the Santa V2” in tall white capitals above “La Traverse de Balkis, Marseille”, a red starburst with the date 29.12.26, 8 pm to 1 am, and a grainy red photograph of a burning house with a lone Santa standing in front of the flames; the line-up uhateforest, mozart, dimzzoo runs along the bottom.",
-            "fr": "Affiche d’événement : « O.X kill the Santa V2 » en grandes capitales blanches au-dessus de « La Traverse de Balkis, Marseille », une étoile rouge avec la date du 29.12.26, de 20h à 1h, et une photographie rouge et grainée d’une maison en flammes devant laquelle se tient un Père Noël isolé ; le line-up uhateforest, mozart, dimzzoo court en bas."
+            "en": "Event poster: “X.O kill the Santa V2” in tall white capitals above “La Traverse de Balkis, Marseille”, a red starburst with the date 29.12.26, 8 pm to 1 am, and a grainy red photograph of a burning house with a lone Santa standing in front of the flames; a pop-up store by Elie and the line-up uhateforest, mozart, dimzzoo + guest run along the bottom.",
+            "fr": "Affiche d’événement : « X.O kill the Santa V2 » en grandes capitales blanches au-dessus de « La Traverse de Balkis, Marseille », une étoile rouge avec la date du 29.12.26, de 20h à 1h, et une photographie rouge et grainée d’une maison en flammes devant laquelle se tient un Père Noël isolé ; un pop-up store par Elie et le line-up uhateforest, mozart, dimzzoo + guest courent en bas."
           }
         }
       ],
@@ -505,6 +505,7 @@ window.STR = {
     "load": "Hanging the works",
     "hero.kicker": "Independent graphic designer",
     "hero.title": "Graphic design &<br>visual experimentation.",
+    "hero.cta": "Get in touch",
     "hero.scroll": "Scroll to enter the exhibition",
     "wall.kicker": "Exhibition · 2026",
     "wall.title": "Selected works",
@@ -596,6 +597,7 @@ window.STR = {
     "load": "Accrochage des œuvres",
     "hero.kicker": "Designer graphique indépendant",
     "hero.title": "Design graphique &<br>expérimentation visuelle.",
+    "hero.cta": "Me contacter",
     "hero.scroll": "Défile pour entrer dans l’exposition",
     "wall.kicker": "Exposition · 2026",
     "wall.title": "Œuvres choisies",

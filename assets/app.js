@@ -3,7 +3,7 @@
    Content lives in assets/content.js. No build step: three.js is vendored in assets/vendor. */
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, Group, Mesh, PlaneGeometry, BoxGeometry, ExtrudeGeometry, ConeGeometry, CylinderGeometry,
-  AdditiveBlending, DoubleSide,
+  AdditiveBlending, DoubleSide, Vector4, Points, BufferGeometry, Float32BufferAttribute,
   ShaderMaterial, MeshPhysicalMaterial, MeshStandardMaterial, MeshBasicMaterial, TextureLoader, CanvasTexture,
   SRGBColorSpace, ACESFilmicToneMapping, PMREMGenerator, Vector2, Vector3, Raycaster, DirectionalLight,
   LinearFilter, LinearMipmapLinearFilter, MathUtils, SVGLoader, RoomEnvironment, Reflector
@@ -95,13 +95,14 @@ try {
 
 const state = {
   s: 0, sT: 0, vh: innerHeight, mouse: new Vector2(), mouseS: new Vector2(), hover: null, time: 0,
-  fade: 0, sheet: false, ready: false, spin: 0, spinV: 0, intro: 0, visible: true
+  fade: 0, sheet: false, ready: false, spin: 0, spinV: 0, intro: 0, visible: true, lights: []
 };
 
-let scene, camera, cams = [], art = [], logo, tiles = [], wallMat, wallTitle, motionTitle, placards = [], reflector;
+let wallStartX = 0, wallEndX = 0, shared, scene, camera, cams = [], art = [], logo, tiles = [], wallMat, wallTitle, motionTitle, placards = [], reflector;
 const pos = new Vector3(), tgt = new Vector3(), tmp = new Vector3();
 const FOV = 32;
 const H_LOGO = 1.6, Y0 = 0, FLOOR = -1.62, CEIL = 2.3, TRACK_Z = 1.5;
+const LUX = 11;   /* lamp power: 1.0 drive puts the wall's centre at about full albedo */
 const MOBILE = matchMedia("(max-width: 700px)").matches;
 
 function buildScene() {
@@ -141,83 +142,112 @@ function buildScene() {
   const wallEnd = x + 3.2, wallStart = -4.5;
   state.layout = { titleX, motionX, wallStart, wallEnd };
 
-  /* ---------- the room ---------- */
-  const MAXP = 24, midX = (wallStart + wallEnd) / 2, len = wallEnd - wallStart, DEPTH = 16;
-  const shared = {
-    uP: { value: Array.from({ length: MAXP }, () => new Vector3()) },
-    uS: { value: Array.from({ length: MAXP }, () => new Vector2(1, 1)) },
-    uI: { value: new Float32Array(MAXP) },
-    uN: { value: 0 },
+  /* ---------- the room ----------
+     Lighting is computed per pixel from real spot lights: each fixture on the ceiling track has a
+     position, an aim and a cone; the wall, floor and prints receive inverse-square light with the
+     angle of incidence, and each framed work (and the logo) casts its own soft shadow on the wall. */
+  wallStartX = wallStart; wallEndX = wallEnd;
+  const MAXL = 16, midX = (wallStart + wallEnd) / 2, len = wallEnd - wallStart, DEPTH = 16;
+  const maskTex = markMask();
+  shared = {
+    uLF: { value: Array.from({ length: MAXL }, () => new Vector3()) },
+    uLD: { value: Array.from({ length: MAXL }, () => new Vector3(0, -1, 0)) },
+    uLC: { value: Array.from({ length: MAXL }, () => new Vector2(.9, .95)) },
+    uLI: { value: new Float32Array(MAXL) },
+    uLB: { value: Array.from({ length: MAXL }, () => new Vector4()) },
+    uLZ: { value: new Float32Array(MAXL) },
+    uLN: { value: 0 },
     uAmb: { value: 0 },
     uHalo: { value: new Color(0xff6a3d) },
-    uHaloK: { value: 1 }
+    uHaloI: { value: 0 },
+    uLogo: { value: new Vector4(0, .05, H_LOGO * 420 / 562 / 2, H_LOGO / 2) },
+    uMask: { value: maskTex },
+    uTime: { value: 0 }
   };
-  const GLSL_COMMON = `
-    #define MAXP ${MAXP}
-    uniform vec3 uP[MAXP]; uniform vec2 uS[MAXP]; uniform float uI[MAXP]; uniform int uN; uniform float uAmb; uniform vec3 uHalo; uniform float uHaloK;
+  const GLSL = `
+    #define MAXL ${MAXL}
+    uniform vec3 uLF[MAXL]; uniform vec3 uLD[MAXL]; uniform vec2 uLC[MAXL]; uniform float uLI[MAXL];
+    uniform vec4 uLB[MAXL]; uniform float uLZ[MAXL]; uniform int uLN;
+    uniform float uAmb; uniform vec3 uHalo; uniform float uHaloI; uniform vec4 uLogo; uniform sampler2D uMask;
     varying vec3 vW;
+    const vec3 WARM = vec3(1., .955, .89);
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
       return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
     float fbm(vec2 p){ return .5*noise(p) + .25*noise(p*2.03) + .125*noise(p*4.01) + .0625*noise(p*8.07); }
-    vec3 tintOf(int i){ return i == 0 ? mix(vec3(1.), uHalo, uHaloK) : vec3(1.); }`;
+    float spot(int i, vec3 P, vec3 N){
+      vec3 Lv = uLF[i] - P; float d2 = dot(Lv, Lv); vec3 l = Lv * inversesqrt(d2);
+      float cone = smoothstep(uLC[i].x, uLC[i].y, dot(-l, uLD[i]));
+      return cone * cone * max(dot(N, l), 0.) / (d2 + .6);
+    }
+    /* soft shadow of the occluder in front of light i: project P towards the lamp onto the occluder's plane */
+    float occl(int i, vec3 P){
+      float z = abs(uLZ[i]); if (z < 1e-4) return 1.;
+      vec3 F = uLF[i]; float t = (z - P.z) / (F.z - P.z);
+      if (t <= 0. || t >= 1.) return 1.;
+      vec3 Q = P + t * (F - P);
+      float pen = .006 + t * .32;                       /* the lamp has a size: the further, the softer */
+      vec4 b = uLB[i];
+      float inside;
+      if (uLZ[i] < 0.) {                                /* the logo: its own silhouette */
+        vec2 uv = (Q.xy - b.xy) / (b.zw * 2.) + .5;
+        inside = (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) ? 0. : texture2D(uMask, uv, 1.5 + t * 30.).r;
+      } else {
+        vec2 q = abs(Q.xy - b.xy) - b.zw;
+        inside = 1. - smoothstep(-pen, pen, max(q.x, q.y));
+      }
+      return 1. - inside * .9;
+    }`;
   const VS = `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
   const F0 = FLOOR.toFixed(3), C0 = CEIL.toFixed(3);
 
-  /* the wall: soft plaster, each work under its own scalloped spot (a gallery spot draws a bright
-     ellipse with a crisp top edge and a long soft tail), darker in the corners */
   wallMat = new ShaderMaterial({
-    uniforms: shared, vertexShader: VS, toneMapped: false,
-    fragmentShader: GLSL_COMMON + `
+    uniforms: shared, vertexShader: VS,
+    fragmentShader: GLSL + `
       void main(){
-        vec2 p = vW.xy; vec3 L = vec3(uAmb);
-        for (int i = 0; i < MAXP; i++) {
-          if (i >= uN) break;
-          vec2 d = (p - uP[i].xy) / uS[i];
-          float r = length(d * vec2(1., d.y > 0. ? 1.3 : .8));
-          float scallop = 1. - smoothstep(.78, 1.02, r);
-          float core = exp(-r * r * 2.2);
-          L += tintOf(i) * uI[i] * (core * .85 + scallop * .45);
-        }
-        /* a faint wash from the track above */
-        L += uAmb * 1.2 * smoothstep(${C0} - 1.1, ${C0}, p.y);
-        float plaster = .9 + .07 * fbm(p * 9.) + .05 * noise(p * 61.);
-        float ao = mix(.45, 1., smoothstep(${F0}, ${F0} + .7, p.y)) * mix(.55, 1., smoothstep(${C0}, ${C0} - .5, p.y));
-        vec3 albedo = vec3(.128, .124, .118) * plaster;
-        vec3 c = albedo * L * ao + vec3(.0022);
+        vec3 P = vW, N = vec3(0., 0., 1.);
+        vec3 E = vec3(uAmb);
+        for (int i = 0; i < MAXL; i++) { if (i >= uLN) break; E += WARM * uLI[i] * spot(i, P, N) * occl(i, P); }
+        vec2 dh = (P.xy - uLogo.xy) / vec2(1.25, 1.45);
+        E += uHalo * uHaloI * exp(-dot(dh, dh) * 1.5);
+        float plaster = .93 + .05 * fbm(P.xy * 7.) + .04 * noise(P.xy * 90.);
+        float ao = mix(.5, 1., smoothstep(${F0}, ${F0} + .6, P.y)) * mix(.6, 1., smoothstep(${C0}, ${C0} - .45, P.y));
+        vec3 c = vec3(.2, .194, .186) * plaster * E * ao;
         gl_FragColor = vec4(c, 1.);
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
   });
-  const wall = new Mesh(new PlaneGeometry(len, CEIL - FLOOR), wallMat);
+  const wall = new Mesh(new PlaneGeometry(len, CEIL - FLOOR, 1, 1), wallMat);
   wall.position.set(midX, (CEIL + FLOOR) / 2, 0);
   scene.add(wall);
 
-  /* plinth along the foot of the wall */
   const dark = new MeshStandardMaterial({ color: 0x0a0a0b, roughness: .5, metalness: .1, envMapIntensity: .35 });
-  const plinth = new Mesh(new BoxGeometry(len, .09, .02), new MeshBasicMaterial({ color: 0x050506, toneMapped: false }));
-  plinth.position.set(midX, FLOOR + .045, .01);
+  const plinth = new Mesh(new BoxGeometry(len, .08, .018), new MeshStandardMaterial({ color: 0x0c0c0d, roughness: .7, envMapIntensity: .15 }));
+  plinth.position.set(midX, FLOOR + .04, .009);
   scene.add(plinth);
 
-  /* the floor: polished concrete. On large screens a half-resolution mirror sits under a
-     translucent concrete layer, so the works and their light pools reflect softly. */
+  /* floor: polished concrete over a soft mirror (large screens), lit by the same spots + bounce from the wall */
   const floorMat = new ShaderMaterial({
-    uniforms: shared, vertexShader: VS, toneMapped: false, transparent: !MOBILE, depthWrite: false,
-    fragmentShader: GLSL_COMMON + `
+    uniforms: shared, vertexShader: VS, transparent: !MOBILE, depthWrite: false,
+    fragmentShader: GLSL + `
       void main(){
-        vec2 p = vW.xz; vec3 L = vec3(uAmb * .8);
-        for (int i = 0; i < MAXP; i++) {
-          if (i >= uN) break;
-          vec2 d = vec2((p.x - uP[i].x) / (uS[i].x * 1.15), (p.y - 1.05) / 1.25);
-          L += tintOf(i) * uI[i] * exp(-dot(d, d) * 1.7) * .55;
+        vec3 P = vW, N = vec3(0., 1., 0.);
+        vec3 E = vec3(uAmb * .7);
+        for (int i = 0; i < MAXL; i++) {
+          if (i >= uLN) break;
+          E += WARM * uLI[i] * spot(i, P, N);
+          vec2 d = vec2((P.x - uLF[i].x) / 1.5, (P.z - .55) / 1.3);
+          E += WARM * uLI[i] * .0085 * exp(-dot(d, d));             /* light bounced off the lit wall */
         }
-        float m = fbm(p * vec2(.9, 1.2)) * .5 + fbm(p * 7.) * .3 + noise(p * 70.) * .2;
-        vec3 albedo = vec3(.085, .083, .08) * (.78 + .44 * m);
-        float ao = mix(.35, 1., smoothstep(0., .5, p.y));
-        float far = 1. - smoothstep(4., ${DEPTH - 2}., p.y);
-        vec3 c = albedo * L * ao * far + vec3(.0016);
-        float a = ${MOBILE ? "1." : "mix(.8, .92, m)"};
-        gl_FragColor = vec4(c, a);
+        vec2 dh = vec2((P.x - uLogo.x) / 1.6, (P.z - .4) / 1.2);
+        E += uHalo * uHaloI * .18 * exp(-dot(dh, dh));
+        float m = fbm(P.xz * vec2(.8, 1.1)) * .55 + fbm(P.xz * 6.) * .3 + noise(P.xz * 80.) * .15;
+        float ao = mix(.4, 1., smoothstep(0., .45, P.z));
+        float far = 1. - smoothstep(5., ${DEPTH - 2}., P.z);
+        vec3 c = vec3(.11, .107, .102) * (.8 + .4 * m) * E * ao * far;
+        gl_FragColor = vec4(c, ${MOBILE ? "1." : "mix(.78, .9, m)"});
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
   });
@@ -235,51 +265,56 @@ function buildScene() {
   floor.renderOrder = 1;
   scene.add(floor);
 
-  /* ceiling, end walls */
+  /* ceiling (with a soft glow around each lamp), end walls */
   const ceilMat = new ShaderMaterial({
-    uniforms: shared, vertexShader: VS, toneMapped: false,
-    fragmentShader: GLSL_COMMON + `
+    uniforms: shared, vertexShader: VS,
+    fragmentShader: GLSL + `
       void main(){
-        float k = uAmb * (1.2 - smoothstep(0., 7., vW.z) * .8);
-        float seams = 1. - .35 * (1. - smoothstep(.0, .02, abs(fract(vW.x / 1.2) - .5) * 2. - .96));
-        gl_FragColor = vec4(vec3(.06) * k * seams + vec3(.0012), 1.);
+        vec3 P = vW; vec3 E = vec3(uAmb * (1.1 - smoothstep(0., 8., P.z) * .7));
+        for (int i = 0; i < MAXL; i++) { if (i >= uLN) break; vec2 d = vec2(P.x - uLF[i].x, P.z - uLF[i].z); E += WARM * uLI[i] * .004 * exp(-dot(d, d) * 2.5); }
+        float seam = 1. - .4 * (1. - smoothstep(0., .012, abs(fract(P.x / 1.2 + .5) - .5)));
+        gl_FragColor = vec4(vec3(.09) * E * seam, 1.);
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
   });
   const ceil = new Mesh(new PlaneGeometry(len, DEPTH), ceilMat);
   ceil.rotation.x = Math.PI / 2; ceil.position.set(midX, CEIL, DEPTH / 2); scene.add(ceil);
-  const endMat = new MeshBasicMaterial({ color: 0x0b0b0c, toneMapped: false });
+  const endMat = new MeshBasicMaterial({ color: 0x0a0a0b, toneMapped: false });
   [[wallStart, Math.PI / 2], [wallEnd, -Math.PI / 2]].forEach(([x, r]) => {
     const m = new Mesh(new PlaneGeometry(DEPTH, CEIL - FLOOR), endMat);
     m.rotation.y = r; m.position.set(x, (CEIL + FLOOR) / 2, DEPTH / 2); scene.add(m);
   });
 
-  /* lighting track: one rail, one fixture per lit thing, each throwing a faint visible beam */
-  const metal = new MeshStandardMaterial({ color: 0x111113, roughness: .32, metalness: .85, envMapIntensity: .7 });
-  const rail = new Mesh(new BoxGeometry(len - .4, .035, .05), metal);
-  rail.position.set(midX, CEIL - .018, TRACK_Z); scene.add(rail);
+  /* the track and its lamps */
+  const metal = new MeshStandardMaterial({ color: 0x141416, roughness: .3, metalness: .9, envMapIntensity: .8 });
+  const rail = new Mesh(new BoxGeometry(len - .4, .03, .045), metal);
+  rail.position.set(midX, CEIL - .015, TRACK_Z); scene.add(rail);
   const beamMat = () => new ShaderMaterial({
     uniforms: { uK: { value: 0 } }, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, toneMapped: false,
     vertexShader: `varying float vV; varying float vF; void main(){ vV = uv.y; vec4 mv = modelViewMatrix * vec4(position,1.);
       vec3 n = normalize(normalMatrix * normal); vF = abs(dot(n, normalize(-mv.xyz))); gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `uniform float uK; varying float vV; varying float vF;
-      void main(){ float a = uK * pow(vV, 1.6) * smoothstep(0., .25, vV) * pow(vF, 2.); gl_FragColor = vec4(vec3(1., .96, .9) * a, 1.); }`
+      void main(){ float a = uK * pow(vV, 2.2) * pow(vF, 2.5); gl_FragColor = vec4(vec3(1., .95, .87) * a, 1.); }`
   });
-  state.fixture = (x, ty, spread) => {
-    const g = new Group();
+  /* addLight(aimX, aimY, radius on the wall, occluder) -> a light the update loop drives */
+  state.addLight = (x, ty, r, occ) => {
     const from = new Vector3(x, CEIL - .2, TRACK_Z), to = new Vector3(x, ty, 0);
-    const stem = new Mesh(new CylinderGeometry(.008, .008, .14, 8), metal); stem.position.set(x, CEIL - .1, TRACK_Z); g.add(stem);
+    const h = from.distanceTo(to), outer = Math.atan(r / h);
+    const L = { pos: from, dir: to.clone().sub(from).normalize(), cOut: Math.cos(outer), cIn: Math.cos(outer * .38), occ, I: 0, i: state.lights.length };
+    const stem = new Mesh(new CylinderGeometry(.007, .007, .16, 8), metal); stem.position.set(x, CEIL - .09, TRACK_Z); scene.add(stem);
     const can = new Group(); can.position.copy(from);
-    const body = new Mesh(new CylinderGeometry(.045, .052, .17, 24), metal); body.rotation.x = Math.PI / 2; can.add(body);
-    const lens = new Mesh(new CylinderGeometry(.04, .04, .004, 24), new MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
-    lens.rotation.x = Math.PI / 2; lens.position.z = .087; can.add(lens);
-    can.lookAt(to); g.add(can);
-    const h = from.distanceTo(to);
-    const cone = new ConeGeometry(spread, h, 48, 1, true);
+    const body = new Mesh(new CylinderGeometry(.044, .05, .18, 28), metal); body.rotation.x = Math.PI / 2; can.add(body);
+    const lens = new Mesh(new CylinderGeometry(.038, .038, .004, 28), new MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
+    lens.rotation.x = Math.PI / 2; lens.position.z = .091; can.add(lens);
+    can.lookAt(to); scene.add(can);
+    const cone = new ConeGeometry(h * Math.tan(outer * .9), h, 48, 1, true);
     cone.translate(0, -h / 2, 0); cone.rotateX(-Math.PI / 2);
     const beam = new Mesh(cone, beamMat()); beam.position.copy(from); beam.lookAt(to); beam.renderOrder = 3;
-    g.add(beam); scene.add(g);
-    return { lens: lens.material, beam: beam.material };
+    scene.add(beam);
+    L.lens = lens.material; L.beam = beam.material; L.h = h; L.outer = outer;
+    state.lights.push(L);
+    return L;
   };
 
   /* a bench, because people sit in front of the works */
@@ -295,10 +330,67 @@ function buildScene() {
   buildWorks();
   wallTitle = textPlane(3.7, 1.85, drawWallTitle); wallTitle.mesh.position.set(titleX + .15, .05, .01);
   if (motion.length) { motionTitle = textPlane(3.7, 1.85, drawMotionTitle); motionTitle.mesh.position.set(motionX + 1.4, .05, .01); }
-  const fx = state.fixture;
-  state.fx = { logo: fx(0, .2, 1.05), title: fx(titleX + .15, .1, 1.25), motion: motion.length ? fx(motionX + 1.4, .1, 1.25) : null };
-  works.forEach((w) => { if (w.g) w.fx = fx(w.x, Y0 + w.ht * .12, Math.max(w.wd, w.ht) * .5 + .3); });
+  const add = state.addLight;
+  state.fx = {
+    logo: add(0, -.1, 1.55, { logo: true }),
+    title: add(titleX + .15, -.1, 1.9, null),
+    motion: motion.length ? add(motionX + 1.4, -.1, 1.9, null) : null
+  };
+  works.forEach((w) => { if (w.g) w.fx = add(w.x, Y0 - w.ht * .08, Math.hypot(w.wd, w.ht) * .5 * 1.25 + .55, { w }); });
+  buildDust();
   layoutCams();
+}
+
+/* the mark's silhouette, for the shadow the logo casts on the wall (mipmapped: blur for free) */
+function markMask() {
+  const c = document.createElement("canvas"); c.width = 210; c.height = 281;
+  const x = c.getContext("2d");
+  x.fillStyle = "#000"; x.fillRect(0, 0, c.width, c.height);
+  x.scale(c.width / 420, c.height / 562);
+  x.fillStyle = "#fff";
+  x.fill(new Path2D("M0 0H278V70A72 72 0 0 0 350 142H420V420H208A72 72 0 0 0 136 492V562H0V425H68.5A73.5 73.5 0 0 0 68.5 278H0Z M136 136H210A74 74 0 0 1 284 210V283H210A74 74 0 0 1 136 209Z"), "evenodd");
+  const t = new CanvasTexture(c);
+  t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter;
+  return t;
+}
+
+/* dust: motes drifting through the room, only visible where a beam crosses them */
+function buildDust() {
+  const n = MOBILE ? 700 : 1800, p = [], r = [];
+  for (let i = 0; i < n; i++) {
+    p.push(wallStartX + Math.random() * (wallEndX - wallStartX), FLOOR + Math.random() * (CEIL - FLOOR), .08 + Math.random() * 2.1);
+    r.push(Math.random());
+  }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(p, 3));
+  g.setAttribute("aR", new Float32BufferAttribute(r, 1));
+  const m = new ShaderMaterial({
+    uniforms: Object.assign({ uTime: shared.uTime, uPx: { value: Math.min(devicePixelRatio, 2) } }, shared),
+    transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false,
+    vertexShader: `
+      #define MAXL ${shared.uLF.value.length}
+      uniform vec3 uLF[MAXL]; uniform vec3 uLD[MAXL]; uniform vec2 uLC[MAXL]; uniform float uLI[MAXL]; uniform int uLN;
+      uniform float uTime, uPx; attribute float aR; varying float vA;
+      void main(){
+        vec3 P = position;
+        float tt = uTime * (.02 + aR * .03);
+        P.y = ${FLOOR.toFixed(2)} + mod(P.y - ${FLOOR.toFixed(2)} - tt * 1.5, ${(CEIL - FLOOR).toFixed(2)});
+        P.x += sin(uTime * .21 + aR * 40.) * .18; P.z += cos(uTime * .17 + aR * 23.) * .12;
+        float b = 0.;
+        for (int i = 0; i < MAXL; i++) { if (i >= uLN) break;
+          vec3 l = P - uLF[i]; float d = length(l);
+          b += uLI[i] * smoothstep(uLC[i].x, mix(uLC[i].x, uLC[i].y, .6), dot(l / d, uLD[i])) / (d * d + .4);
+        }
+        vA = min(b * .09, .9) * (.35 + .65 * fract(aR * 7.31)) * (.6 + .4 * sin(uTime * (1. + aR * 2.) + aR * 60.));
+        vec4 mv = modelViewMatrix * vec4(P, 1.);
+        gl_PointSize = uPx * (1. + aR * 1.6) * 7. / -mv.z;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `varying float vA; void main(){ float r = length(gl_PointCoord - .5); if (r > .5) discard;
+      gl_FragColor = vec4(vec3(1., .94, .85) * vA * (1. - r * 2.), 1.); }`
+  });
+  const pts = new Points(g, m); pts.frustumCulled = false; pts.renderOrder = 4;
+  scene.add(pts);
 }
 
 /* ---------- the mark, extruded; four tiles carve it out of a solid block on arrival ---------- */
@@ -394,8 +486,8 @@ function buildWorks() {
     face.position.z = thick / 2 + .0008;
     face.userData.work = w;
     g.add(face);
-    const sh = new Mesh(new PlaneGeometry(w.wd * 1.6 + .35, w.ht * 1.6 + .35), new MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0, toneMapped: false }));
-    sh.position.set(0, -.06, -.04 - thick / 2 + .001);
+    const sh = new Mesh(new PlaneGeometry(w.wd * 1.6 + .12, w.ht * 1.6 + .12), new MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0, toneMapped: false }));
+    sh.position.set(0, -.015, -.04 - thick / 2 + .001);
     g.add(sh);
     g.position.set(w.x, Y0, .05 + thick / 2);
     scene.add(g);
@@ -540,13 +632,19 @@ function update(dt) {
   /* lights: off in the hero, on once the wall is revealed */
   const lights = smooth(.08, .92, s);
   const end = stopOf("end"), endF = 1 - smooth(0, .85, Math.abs(s - end));
-  const U = wallMat.uniforms;
-  let n = 0;
-  const pool = (x, y, sx, sy, I, f) => {
-    U.uP.value[n].set(x, y, 0); U.uS.value[n].set(sx, sy); U.uI.value[n] = I; n++;
-    if (f) { f.beam.uniforms.uK.value = I * .14; f.lens.color.setScalar(.04 + Math.min(1, I * 1.6)); }
+  const U = shared;
+  U.uTime.value = t;
+  /* drive one spot: I is 0..1, the lamp's own lens and visible beam follow */
+  const drive = (Lg, I, occ) => {
+    if (!Lg) return;
+    const i = Lg.i;
+    Lg.I = I;
+    U.uLF.value[i].copy(Lg.pos); U.uLD.value[i].copy(Lg.dir); U.uLC.value[i].set(Lg.cOut, Lg.cIn);
+    U.uLI.value[i] = I * LUX;
+    if (occ) { U.uLB.value[i].set(occ[0], occ[1], occ[2], occ[3]); U.uLZ.value[i] = occ[4]; } else U.uLZ.value[i] = 0;
+    Lg.beam.uniforms.uK.value = I * .06;
+    Lg.lens.color.setScalar(.03 + Math.min(1, I * 1.4));
   };
-
   /* logo: floats and turns in the dark, then settles on the wall */
   const h = clamp(s);
   const h1 = 1 - smooth(0, 1, s);
@@ -556,9 +654,8 @@ function update(dt) {
   logo.rotation.x = -state.mouseS.y * .18 * h1 * par + (RM.matches ? 0 : Math.sin(t * .6) * .04 * h1);
   logo.position.z = MathUtils.lerp(.55, .2, smooth(0, 1, h));
   logo.position.y = Y0 + .05 + (RM.matches ? 0 : Math.sin(t * .9) * .025 * h1);
-  pool(0, Y0 + .1, 1.35, 1.6, .55 + lights * .7, null);
-  { const f = state.fx.logo, I = lights * .9; f.beam.uniforms.uK.value = I * .09; f.lens.color.setScalar(.04 + I); }
-  U.uHaloK.value = 1 - lights * .85;
+  drive(state.fx.logo, lights * .95, [0, logo.position.y, H_LOGO * 420 / 562 / 2, H_LOGO / 2, -logo.position.z]);
+  U.uHaloI.value = .55 * (1 - lights * .9);
 
   /* carve: the tiles leave the block once, just after the reveal */
   if (state.ready && tiles[0] && tiles[0].visible) {
@@ -577,12 +674,12 @@ function update(dt) {
   const intro = stopOf("intro");
   const tl = lights * (.35 + .65 * Math.max(near(intro, 1.4), endF));
   wallTitle.mat.opacity = tl;
-  pool(state.layout.titleX + .15, Y0 + .1, 2.3, 1.5, tl * .55, state.fx.title);
+  drive(state.fx.title, tl * .75);
   if (motionTitle) {
     const mi = stopOf("motion");
     const ml = lights * (.35 + .65 * Math.max(near(mi, 1.4), endF));
     motionTitle.mat.opacity = ml;
-    pool(state.layout.motionX + 1.4, Y0 + .1, 2.3, 1.5, ml * .55, state.fx.motion);
+    drive(state.fx.motion, ml * .75);
   }
 
   /* works */
@@ -602,11 +699,10 @@ function update(dt) {
     const tilt = RM.matches ? 0 : 1;
     w.g.rotation.y = MathUtils.lerp(w.g.rotation.y, (state.hover === w ? state.mouseS.x * .1 : 0) * tilt, .1);
     w.g.rotation.x = MathUtils.lerp(w.g.rotation.x, (state.hover === w ? -state.mouseS.y * .07 : 0) * tilt, .1);
-    w.shadow.material.opacity = .25 + Lt * .55 + fo * .2;
-    w.shadow.position.y = -.06 - fo * .08;
-    w.shadow.scale.setScalar(1 + fo * .06);
+    w.shadow.material.opacity = .35 + fo * .15;          /* contact shadow only: the cast shadow is the light's */
     w.pl.mat.opacity = Math.max(lights * (.25 + .75 * fo), endF * .7);
-    pool(w.x, Y0 + w.ht * .12, w.wd * .62 + .55, w.ht * .62 + .55, Lt * (w.motion ? .5 : .62), w.fx);
+    const bw = w.wd / 2 + (w.motion ? .05 : 0), bh = w.ht / 2 + (w.motion ? .05 : 0);
+    drive(w.fx, Lt * (w.motion ? .55 : 1), [w.x, w.g.position.y, bw, bh, w.g.position.z + (w.motion ? .04 : .0225)]);
     /* variations crossfade while the work is in front of you */
     if (w.texs.length > 1 && !RM.matches) {
       if (fo > .7) {
@@ -619,8 +715,8 @@ function update(dt) {
       }
     }
   });
-  U.uN.value = n;
-  U.uAmb.value = .014 + lights * .022 + endF * .012;
+  U.uLN.value = state.lights.length;
+  U.uAmb.value = .035 + lights * .05 + endF * .03;
 }
 
 /* ================================================================== HUD */
@@ -735,18 +831,29 @@ function renderIndex() {
       <span class="ix__y">${esc(w.d.year)}</span>
       <svg aria-hidden="true"><use href="#arrow"/></svg>
     </a>`).join("");
+  if (state.ixReset) state.ixReset();
 }
+/* the viewer beside the list: hovering (or focusing) a row shows that piece, whole, in a lit frame */
 (() => {
-  const peek = $("#peek"), img = $("#peek-img");
-  let px = 0, py = 0, tx = 0, ty = 0, on = false, raf = 0;
-  const loop = () => { px += (tx - px) * .16; py += (ty - py) * .16; peek.style.transform = `translate3d(${px + 24}px, ${py - 110}px, 0) rotate(${clamp((tx - px) * .04, -6, 6)}deg)`; raf = on || Math.abs(tx - px) > .5 ? requestAnimationFrame(loop) : 0; };
-  $("#ix").addEventListener("pointermove", (e) => {
-    if (!FINE.matches) return;
-    const r = e.target.closest(".ix__row");
-    tx = e.clientX; ty = e.clientY;
-    if (r && r.dataset.peek) { if (img.getAttribute("src") !== r.dataset.peek) img.src = r.dataset.peek; if (!on) { px = tx; py = ty; } on = true; peek.classList.add("on"); if (!raf) raf = requestAnimationFrame(loop); }
-  });
-  $("#ix").addEventListener("pointerleave", () => { on = false; peek.classList.remove("on"); });
+  const ix = $("#ix"), A = $("#ixv-a"), B = $("#ixv-b");
+  let front = A, cur = null;
+  const show = (r) => {
+    if (!r || r === cur) return;
+    cur = r;
+    $$(".ix__row", ix).forEach((x) => x.classList.toggle("is-on", x === r));
+    const w = works[+r.dataset.open - 1];
+    $("#ixv-n").textContent = pad(w.ixNo);
+    $("#ixv-t").textContent = w.d.title;
+    $("#ixv-m").textContent = `${catOf(w)} · ${w.d.year}`;
+    const src = w.motion ? w.tex[0] : `assets/${w.d.slides[0].src}.webp`;
+    const back = front === A ? B : A;
+    back.onload = () => { if (cur !== r) return; back.classList.add("on"); front.classList.remove("on"); front = back; };
+    back.src = src;
+    if (back.complete && back.naturalWidth) back.onload();
+  };
+  ix.addEventListener("pointerover", (e) => show(e.target.closest(".ix__row")));
+  ix.addEventListener("focusin", (e) => show(e.target.closest(".ix__row")));
+  state.ixReset = () => { cur = null; show($(".ix__row", ix)); };
 })();
 
 /* ============================================================ statement */

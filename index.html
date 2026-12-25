@@ -79,7 +79,10 @@
       <div class="panel panel--hero" data-stop="hero">
         <p class="kicker" data-i18n="hero.kicker">Independent graphic designer</p>
         <h1 class="hero__title" id="h1"><span class="sr">NOBODYHATERR® — </span><span data-i18n-html="hero.title">Graphic design &amp;<br>visual experimentation.</span></h1>
-        <a class="cue" href="#work" data-go="intro"><span data-i18n="hero.scroll">Scroll to enter the exhibition</span><i aria-hidden="true"></i></a>
+        <div class="hero__acts">
+          <a class="btn btn--ghost hero__cta" href="#contact"><span data-i18n="hero.cta">Get in touch</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+          <a class="cue" href="#work" data-go="intro"><span data-i18n="hero.scroll">Scroll to enter the exhibition</span><i aria-hidden="true"></i></a>
+        </div>
       </div>
       <div class="panel panel--side" data-stop="intro" id="work">
         <p class="kicker" data-i18n="wall.kicker">Exhibition · 2026</p>
@@ -109,8 +112,13 @@
       <p class="kicker rv" data-i18n="index.kicker">Index</p>
       <h2 class="h1 rv" id="index-h" data-i18n-html="index.title">Every piece,<br>at a glance.</h2>
     </header>
-    <div class="ix rv" role="list" id="ix"></div>
-    <div class="ix__peek" id="peek" aria-hidden="true"><img alt="" id="peek-img"></div>
+    <div class="ixw">
+      <div class="ix rv" role="list" id="ix"></div>
+      <figure class="ixv rv" id="ixv" aria-hidden="true">
+        <div class="ixv__frame"><img alt="" id="ixv-a"><img alt="" id="ixv-b"></div>
+        <figcaption class="ixv__cap"><span class="ixv__n" id="ixv-n">01</span><span class="ixv__t" id="ixv-t"></span><span class="ixv__m" id="ixv-m"></span></figcaption>
+      </figure>
+    </div>
   </section>
 
   <!-- ABOUT -->
