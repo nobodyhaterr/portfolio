@@ -93,6 +93,44 @@ try {
   gl = r;
 } catch (e) { root.classList.add("no-gl"); }
 
+/* Quality adapts to the machine: it starts from a guess (cores, memory, screen) and steps down while
+   frames come in late; the floor reflection and the dust go first, then resolution. Never steps back up,
+   so it never oscillates. */
+const Q = {
+  level: 0,
+  LEVELS: [
+    { dpr: 1.75, refl: .5, dust: 1 },
+    { dpr: 1.35, refl: .33, dust: 1 },
+    { dpr: 1.1, refl: 0, dust: .5 },
+    { dpr: .85, refl: 0, dust: 0 }
+  ],
+  acc: 0, n: 0, slow: 0,
+  get L() { return this.LEVELS[this.level]; },
+  init() {
+    const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 8;
+    if (MOBILE || cores <= 4 || mem <= 4) this.level = 1;
+    if ((MOBILE && cores <= 4) || mem <= 2) this.level = 2;
+  },
+  apply(first) {
+    const L = this.L;
+    gl.setPixelRatio(Math.min(devicePixelRatio, L.dpr));
+    if (!first) gl.setSize(innerWidth, innerHeight, false);
+    if (reflector) {
+      if (!L.refl) { reflector.visible = false; }
+      else reflector.getRenderTarget().setSize(Math.round(innerWidth * L.refl), Math.round(innerHeight * L.refl));
+    }
+    if (dust) { dust.visible = L.dust > 0; dust.geometry.setDrawRange(0, Math.floor(dust.geometry.attributes.position.count * L.dust)); }
+  },
+  /* called with every rendered frame's duration */
+  tick(dt) {
+    this.acc += dt; this.n++;
+    if (this.acc < 1.5) return;
+    const avg = this.acc / this.n; this.acc = 0; this.n = 0;
+    this.slow = avg > 1 / 45 ? this.slow + 1 : 0;
+    if (this.slow >= 2 && this.level < this.LEVELS.length - 1) { this.level++; this.slow = 0; this.apply(); }
+  }
+};
+let dust = null;
 const state = {
   s: 0, sT: 0, vh: innerHeight, mouse: new Vector2(), mouseS: new Vector2(), hover: null, time: 0,
   fade: 0, sheet: false, ready: false, spin: 0, spinV: 0, intro: 0, visible: true, lights: []
@@ -112,7 +150,7 @@ const LUX = 11;   /* lamp power: 1.0 drive puts the wall's centre at about full 
 const MOBILE = matchMedia("(max-width: 700px)").matches;
 
 function buildScene() {
-  gl.setPixelRatio(Math.min(devicePixelRatio, MOBILE ? 1.6 : 2));
+  Q.apply(true);
   gl.setSize(innerWidth, innerHeight, false);
   gl.toneMapping = ACESFilmicToneMapping;
   gl.toneMappingExposure = 1.05;
@@ -237,6 +275,8 @@ function buildScene() {
         vec3 E = vec3(uAmb);
         for (int i = 0; i < MAXL; i++) {
           if (i >= uLN) break;
+          vec3 dv = uLF[i] - P;
+          if (uLI[i] < .01 || dot(dv.xz, dv.xz) > 24.) continue;
           float oc = abs(uLW[i] - uWall) < .5 ? occl(i, P) : 1.;
           E += WARM * uLI[i] * spot(i, P, N) * oc;
         }
@@ -276,6 +316,8 @@ function buildScene() {
         vec3 E = vec3(uAmb * .7);
         for (int i = 0; i < MAXL; i++) {
           if (i >= uLN) break;
+          vec3 dv = uLF[i] - P;
+          if (uLI[i] < .01 || dot(dv.xz, dv.xz) > 30.) continue;
           E += WARM * uLI[i] * spot(i, P, N);
           vec3 Ll = loc(P, uLW[i]), Fl = loc(uLF[i], uLW[i]);
           vec2 d = vec2((Ll.x - Fl.x) / 1.5, (Ll.z - .55) / 1.3);
@@ -302,7 +344,7 @@ function buildScene() {
   });
   if (!MOBILE) {
     reflector = new Reflector(new PlaneGeometry(len, DEPTH), {
-      textureWidth: Math.round(innerWidth * .5), textureHeight: Math.round(innerHeight * .5), color: 0x9a9a9a
+      textureWidth: Math.round(innerWidth * .4), textureHeight: Math.round(innerHeight * .4), color: 0x9a9a9a
     });
     reflector.rotation.x = -Math.PI / 2;
     reflector.position.set(midX, FLOOR - .001, DEPTH / 2);
@@ -393,6 +435,7 @@ function buildScene() {
   };
   works.forEach((w) => { if (w.g) w.fx = add(w.wall, w.s, Y0 - w.ht * .08, Math.hypot(w.wd, w.ht) * .5 * 1.25 + .55, { w }); });
   buildDust();
+  Q.apply(true);
   layoutCams();
 }
 
@@ -412,7 +455,7 @@ function markMask() {
 
 /* dust: motes drifting through the room, only visible where a beam crosses them */
 function buildDust() {
-  const n = MOBILE ? 700 : 1800, p = [], r = [];
+  const n = MOBILE ? 600 : 1500, p = [], r = [];
   for (let i = 0; i < n; i++) {
     const L = state.layout, y = FLOOR + Math.random() * (CEIL - FLOOR), d = .08 + Math.random() * 2.1;
     if (i % 3) p.push(L.wallStart + Math.random() * (L.CX - L.wallStart), y, d);
@@ -448,6 +491,7 @@ function buildDust() {
       gl_FragColor = vec4(vec3(1., .94, .85) * vA * (1. - r * 2.), 1.); }`
   });
   const pts = new Points(g, m); pts.frustumCulled = false; pts.renderOrder = 4;
+  dust = pts;
   scene.add(pts);
 }
 
@@ -530,15 +574,9 @@ const ART_VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectio
 const ART_FS = `
   uniform sampler2D uA, uB; uniform float uMix, uLight, uHover, uTime, uScan;
   varying vec2 vUv;
-  float h(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
-  vec3 tap(sampler2D t, vec2 uv, float ca){ return vec3(texture2D(t, uv + vec2(ca, 0.)).r, texture2D(t, uv).g, texture2D(t, uv - vec2(ca, 0.)).b); }
   void main(){
-    vec2 uv = vUv;
-    float band = floor(uv.y * 34.) + floor(uTime * 14.) * 7.;
-    float g = uHover * step(.86, h(band));
-    uv.x += (h(band + 3.1) - .5) * .05 * g;
-    float ca = .008 * uHover * (.4 + g);
-    vec3 c = mix(tap(uA, uv, ca), tap(uB, uv, ca), uMix);
+    vec3 c = mix(texture2D(uA, vUv).rgb, texture2D(uB, vUv).rgb, uMix);
+    c *= 1. + uHover * .06;
     c *= 1. - uScan * (.1 + .1 * sin(vUv.y * 720. + uTime * 4.));
     float spot = mix(.78, 1.06, smoothstep(0., 1., vUv.y));
     c *= uLight * spot;
@@ -686,8 +724,14 @@ function frame(now) {
   state.mouseS.lerp(state.mouse, RM.matches ? 1 : 1 - Math.exp(-dt * 3));
   updateHud();
   if (!gl || !state.visible || state.sheet) return;
-  update(dt);
+  /* at rest (camera arrived, mouse still, nothing hovered or fading) half the frames are enough */
+  const still = Math.abs(state.sT - state.s) < 2e-3 && state.mouseS.distanceToSquared(state.mouse) < 1e-5 && !state.hover && state.ready && !(tiles[0] && tiles[0].visible);
+  state.skip = still ? !state.skip : false;
+  if (state.skip) return;
+  const t0 = performance.now();
+  update(still ? dt * 2 : dt);
   gl.render(scene, camera);
+  Q.tick(still ? dt : Math.max(dt, (performance.now() - t0) / 1000));
 }
 
 function readScroll() {
@@ -1177,7 +1221,7 @@ addEventListener("resize", () => {
   if (!gl) return;
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   gl.setSize(innerWidth, innerHeight, false);
-  if (reflector) reflector.getRenderTarget().setSize(Math.round(innerWidth * .5), Math.round(innerHeight * .5));
+  Q.apply();
   layoutCams();
 });
 
@@ -1191,7 +1235,7 @@ function fitWord() {
 addEventListener("resize", fitWord);
 
 /* ================================================================ boot */
-if (gl) buildScene();
+if (gl) { Q.init(); buildScene(); }
 setLang(LANG);
 readScroll(); state.s = state.sT;
 route();
