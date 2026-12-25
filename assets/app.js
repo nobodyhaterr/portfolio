@@ -1220,3 +1220,44 @@ const fontsReady = document.fonts ? document.fonts.load('650 100px "Archivo"').c
 fontsReady.then(() => { fitWord(); if (gl) { wallTitle.redraw(); motionTitle && motionTitle.redraw(); } });
 if (gl && toLoad === 0) reveal();
 requestAnimationFrame(frame);
+
+/* ============================================================ the spring
+   At the very bottom the page does not stop dead: pushing further stretches it a little,
+   with growing resistance, and it springs back as soon as you let go. */
+(() => {
+  const el = document.getElementById("after");
+  if (!el || RM.matches) return;
+  let pull = 0, shown = 0, vel = 0, raf = 0, held = 0, touchY = null;
+  const MAX = Math.min(220, innerHeight * .28);
+  const atBottom = () => scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+  const resist = (p) => MAX * (1 - Math.exp(-p / (MAX * 1.4)));        /* soft limit: the more you pull, the less it gives */
+  const loop = (now) => {
+    const holding = (touchY != null && pull > 0) || now - held < 140;
+    const target = holding ? resist(pull) : 0;                         /* still pushing: follow; let go: return */
+    if (!holding) pull = 0;
+    vel += (target - shown) * .16; vel *= .72;                          /* a spring, critically-ish damped */
+    shown += vel;
+    if (Math.abs(shown) < .1 && Math.abs(vel) < .1 && target === 0) {
+      shown = 0; vel = 0; el.style.transform = ""; raf = 0; return;
+    }
+    el.style.transform = `translate3d(0, ${-shown.toFixed(2)}px, 0)`;
+    raf = requestAnimationFrame(loop);
+  };
+  const push = (d) => {
+    pull = Math.max(0, pull + d); held = performance.now();
+    if (!raf) raf = requestAnimationFrame(loop);
+  };
+  addEventListener("wheel", (e) => {
+    if (document.documentElement.classList.contains("sheet-open")) return;
+    if (e.deltaY > 0 && atBottom()) push(e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY);
+    else if (e.deltaY < 0 && pull > 0) pull = Math.max(0, pull + e.deltaY);
+  }, { passive: true });
+  addEventListener("touchstart", (e) => { touchY = e.touches[0].clientY; }, { passive: true });
+  addEventListener("touchmove", (e) => {
+    if (touchY == null) return;
+    const y = e.touches[0].clientY, d = touchY - y; touchY = y;
+    if (d > 0 && atBottom()) push(d * 1.4);
+    else if (pull > 0) { pull = Math.max(0, pull + d * 1.4); held = performance.now(); }
+  }, { passive: true });
+  addEventListener("touchend", () => { touchY = null; held = 0; }, { passive: true });
+})();
