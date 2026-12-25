@@ -35,7 +35,7 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: var(--bar-h); }
+html { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: var(--bar-h); }
 body {
   margin: 0; background: var(--void); color: var(--ink);
   font: 400 1.0625rem/1.5 var(--ui); letter-spacing: -.01em;
@@ -93,10 +93,7 @@ main:focus { outline: none; }
 .bar.is-solid::before { opacity: 1; }
 .is-loading .bar { opacity: 0; transform: translateY(-12px); }
 .brand { justify-self: start; display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; }
-.brand__mark { width: 1.1rem; color: var(--ink); transition: transform .5s var(--ease); }
-.brand:hover .brand__mark { transform: rotate(-8deg) scale(1.08); }
-.brand__word { font: 700 .8125rem/1 var(--display); font-stretch: 112%; letter-spacing: .06em; }
-.brand__word sup { font-size: .55em; font-weight: 500; margin-left: .1em; }
+.brand__mark { width: 1.1rem; color: var(--ink); }
 .nav { display: flex; gap: .25rem; }
 .nav a {
   display: grid; place-items: center; min-height: 2.75rem; padding-inline: .875rem; border-radius: 999px;
@@ -375,7 +372,6 @@ html:not(.js) .panel--hero { opacity: 1; visibility: visible; }
   .nav { justify-self: center; }
   .nav a { padding-inline: .5rem; font-size: .75rem; }
   .nav a[href="#index"], .nav a[href="#motion"] { display: none; }
-  .brand__word { display: none; }
   .panel--hero { grid-template-columns: 1fr; }
   .hero__acts { justify-content: space-between; }
   .disc { grid-column: 1 / -1; }
