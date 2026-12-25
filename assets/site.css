@@ -214,7 +214,7 @@ html:not(.is-loading) .loader { opacity: 0; visibility: hidden; }
 .ixv__frame img {
   position: absolute; inset: 9%; width: 82%; height: 82%; object-fit: contain;
   filter: drop-shadow(0 22px 30px rgb(0 0 0 / .6)); opacity: 0; scale: .97;
-  transition: opacity .55s var(--ease), scale .8s var(--ease);
+  transition: opacity .35s var(--ease), scale .6s var(--ease);
 }
 .ixv__frame img.on { opacity: 1; scale: 1; }
 .ixv__cap { display: grid; grid-template-columns: auto 1fr; gap: .25rem 1rem; padding-top: 1.125rem; }

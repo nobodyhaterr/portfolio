@@ -98,10 +98,16 @@ const state = {
   fade: 0, sheet: false, ready: false, spin: 0, spinV: 0, intro: 0, visible: true, lights: []
 };
 
-let logoSpot = null, rim = null, wallStartX = 0, wallEndX = 0, shared, scene, camera, cams = [], art = [], logo, tiles = [], wallMat, wallTitle, motionTitle, placards = [], reflector;
+let logoSpot = null, rim = null, shared, scene, camera, cams = [], art = [], logo, tiles = [], wallMat, wallTitle, motionTitle, placards = [], reflector;
 const pos = new Vector3(), tgt = new Vector3(), tmp = new Vector3();
 const FOV = 32;
 const H_LOGO = 1.6, Y0 = 0, FLOOR = -1.62, CEIL = 2.3, TRACK_Z = 2.1;
+/* two walls meet in a corner: the graphics hang on the first (along x), the motion room on the second (along z) */
+const WALLS = [
+  { o: new Vector3(), a: new Vector3(1, 0, 0), n: new Vector3(0, 0, 1), ry: 0 },
+  { o: new Vector3(), a: new Vector3(0, 0, 1), n: new Vector3(-1, 0, 0), ry: -Math.PI / 2 }
+];
+const wp = (wi, s, y, d, out = new Vector3()) => out.copy(WALLS[wi].o).addScaledVector(WALLS[wi].a, s).addScaledVector(WALLS[wi].n, d).setY(y);
 const LUX = 11;   /* lamp power: 1.0 drive puts the wall's centre at about full albedo */
 const MOBILE = matchMedia("(max-width: 700px)").matches;
 
@@ -138,21 +144,23 @@ function buildScene() {
   };
   let x = 6.6;
   const titleX = 2.95;
-  let motionX = 0;
-  graphics.forEach((w, k) => { const [ww, hh] = size(w); if (k) x += ww / 2; w.x = x; w.wd = ww; w.ht = hh; x += ww / 2 + 1.9; });
+  graphics.forEach((w, k) => { const [ww, hh] = size(w); if (k) x += ww / 2; w.wall = 0; w.s = w.x = x; w.wd = ww; w.ht = hh; x += ww / 2 + 1.9; });
+  const CX = x + .9, wallStart = -4.5;                 /* the corner */
+  WALLS[1].o.set(CX, 0, 0);
+  let z = 2.2;
+  const motionS = z;
   if (motion.length) {
-    x += 1.1; motionX = x; x += 4.4;
-    motion.forEach((w, k) => { const [ww, hh] = size(w); if (k) x += ww / 2; else x += ww / 2 - 1.45; w.x = x; w.wd = ww; w.ht = hh; x += ww / 2 + 1.8; });
+    z += 4.4;
+    motion.forEach((w, k) => { const [ww, hh] = size(w); if (k) z += ww / 2; else z += ww / 2 - 1.45; w.wall = 1; w.s = z; w.wd = ww; w.ht = hh; z += ww / 2 + 1.8; });
   }
-  const wallEnd = x + 3.2, wallStart = -4.5;
-  state.layout = { titleX, motionX, wallStart, wallEnd };
+  const Zend = z + 2.6;
+  state.layout = { titleX, motionS, wallStart, CX, Zend };
 
   /* ---------- the room ----------
      Lighting is computed per pixel from real spot lights: each fixture on the ceiling track has a
      position, an aim and a cone; the wall, floor and prints receive inverse-square light with the
      angle of incidence, and each framed work (and the logo) casts its own soft shadow on the wall. */
-  wallStartX = wallStart; wallEndX = wallEnd;
-  const MAXL = 16, midX = (wallStart + wallEnd) / 2, len = wallEnd - wallStart, DEPTH = 16;
+  const MAXL = 18, midX = (wallStart + CX) / 2, len = CX - wallStart, DEPTH = Math.max(16, Zend + 1.5);
   const maskTex = markMask();
   shared = {
     uLF: { value: Array.from({ length: MAXL }, () => new Vector3()) },
@@ -161,6 +169,8 @@ function buildScene() {
     uLI: { value: new Float32Array(MAXL) },
     uLB: { value: Array.from({ length: MAXL }, () => new Vector4()) },
     uLZ: { value: new Float32Array(MAXL) },
+    uLW: { value: new Float32Array(MAXL) },
+    uCX: { value: CX },
     uLN: { value: 0 },
     uAmb: { value: 0 },
     uHalo: { value: new Color(0xff6a3d) },
@@ -175,7 +185,7 @@ function buildScene() {
   const GLSL = `
     #define MAXL ${MAXL}
     uniform vec3 uLF[MAXL]; uniform vec3 uLD[MAXL]; uniform vec2 uLC[MAXL]; uniform float uLI[MAXL];
-    uniform vec4 uLB[MAXL]; uniform float uLZ[MAXL]; uniform int uLN;
+    uniform vec4 uLB[MAXL]; uniform float uLZ[MAXL]; uniform float uLW[MAXL]; uniform float uCX; uniform int uLN;
     uniform float uAmb; uniform vec3 uHalo; uniform float uHaloI; uniform vec4 uLogo; uniform sampler2D uMask; uniform vec3 uLogoC; uniform mat3 uLogoR; uniform vec2 uBench;
     varying vec3 vW;
     const vec3 WARM = vec3(1., .955, .89);
@@ -183,6 +193,8 @@ function buildScene() {
     float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
       return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
     float fbm(vec2 p){ return .5*noise(p) + .25*noise(p*2.03) + .125*noise(p*4.01) + .0625*noise(p*8.07); }
+    /* a point in a wall's own frame: (along, height, out from the wall) */
+    vec3 loc(vec3 P, float w){ return w < .5 ? P : vec3(P.z, P.y, uCX - P.x); }
     float spot(int i, vec3 P, vec3 N){
       vec3 Lv = uLF[i] - P; float d2 = dot(Lv, Lv); vec3 l = Lv * inversesqrt(d2);
       float cone = smoothstep(uLC[i].x, uLC[i].y, dot(-l, uLD[i]));
@@ -204,9 +216,10 @@ function buildScene() {
         float m = texture2D(uMask, clamp(uv, 0., 1.), lod).r;
         return 1. - m * .6;
       }
-      float t = (z - P.z) / (F.z - P.z);
+      vec3 Pl = loc(P, uLW[i]), Fl = loc(F, uLW[i]);
+      float t = (z - Pl.z) / (Fl.z - Pl.z);
       if (t <= 0. || t >= 1.) return 1.;
-      vec3 Q = P + t * (F - P);
+      vec3 Q = Pl + t * (Fl - Pl);
       float pen = .012 + .22 * t / (1. - t);
       vec2 q = abs(Q.xy - b.xy) - b.zw;
       return 1. - (1. - smoothstep(-pen, pen, max(q.x, q.y))) * .55;
@@ -214,31 +227,45 @@ function buildScene() {
   const VS = `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
   const F0 = FLOOR.toFixed(3), C0 = CEIL.toFixed(3);
 
-  wallMat = new ShaderMaterial({
-    uniforms: shared, vertexShader: VS,
+  const mkWall = (wi) => new ShaderMaterial({
+    uniforms: Object.assign({ uWall: { value: wi } }, shared), vertexShader: VS,
     fragmentShader: GLSL + `
+      uniform float uWall;
       void main(){
-        vec3 P = vW, N = vec3(0., 0., 1.);
+        vec3 P = vW, N = uWall < .5 ? vec3(0., 0., 1.) : vec3(-1., 0., 0.);
+        vec3 Lp = loc(P, uWall);
         vec3 E = vec3(uAmb);
-        for (int i = 0; i < MAXL; i++) { if (i >= uLN) break; E += WARM * uLI[i] * spot(i, P, N) * occl(i, P); }
+        for (int i = 0; i < MAXL; i++) {
+          if (i >= uLN) break;
+          float oc = abs(uLW[i] - uWall) < .5 ? occl(i, P) : 1.;
+          E += WARM * uLI[i] * spot(i, P, N) * oc;
+        }
         vec2 dh = (P.xy - uLogo.xy) / vec2(1.25, 1.45);
-        E += uHalo * uHaloI * exp(-dot(dh, dh) * 1.5);
-        float plaster = .93 + .05 * fbm(P.xy * 7.) + .04 * noise(P.xy * 90.);
+        E += uHalo * uHaloI * exp(-dot(dh, dh) * 1.5) * (1. - uWall);
+        float plaster = .93 + .05 * fbm(Lp.xy * 7.) + .04 * noise(Lp.xy * 90.);
         float ao = mix(.5, 1., smoothstep(${F0}, ${F0} + .6, P.y)) * mix(.6, 1., smoothstep(${C0}, ${C0} - .45, P.y));
+        float dc = uWall < .5 ? uCX - P.x : P.z;                     /* the corner gathers shade */
+        ao *= mix(.45, 1., smoothstep(0., .9, dc));
         vec3 c = vec3(.2, .194, .186) * plaster * E * ao;
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
   });
+  wallMat = mkWall(0);
   const wall = new Mesh(new PlaneGeometry(len, CEIL - FLOOR, 1, 1), wallMat);
   wall.position.set(midX, (CEIL + FLOOR) / 2, 0);
   scene.add(wall);
+  const wall2 = new Mesh(new PlaneGeometry(DEPTH, CEIL - FLOOR, 1, 1), mkWall(1));
+  wall2.rotation.y = -Math.PI / 2; wall2.position.set(CX, (CEIL + FLOOR) / 2, DEPTH / 2);
+  scene.add(wall2);
 
   const dark = new MeshStandardMaterial({ color: 0x0a0a0b, roughness: .5, metalness: .1, envMapIntensity: .35 });
   const plinth = new Mesh(new BoxGeometry(len, .08, .018), new MeshStandardMaterial({ color: 0x0c0c0d, roughness: .7, envMapIntensity: .15 }));
   plinth.position.set(midX, FLOOR + .04, .009);
-  scene.add(plinth);
+  const plinth2 = new Mesh(new BoxGeometry(.018, .08, DEPTH), plinth.material);
+  plinth2.position.set(CX - .009, FLOOR + .04, DEPTH / 2);
+  scene.add(plinth, plinth2);
 
   /* floor: polished concrete over a soft mirror (large screens), lit by the same spots + bounce from the wall */
   const floorMat = new ShaderMaterial({
@@ -250,13 +277,15 @@ function buildScene() {
         for (int i = 0; i < MAXL; i++) {
           if (i >= uLN) break;
           E += WARM * uLI[i] * spot(i, P, N);
-          vec2 d = vec2((P.x - uLF[i].x) / 1.5, (P.z - .55) / 1.3);
+          vec3 Ll = loc(P, uLW[i]), Fl = loc(uLF[i], uLW[i]);
+          vec2 d = vec2((Ll.x - Fl.x) / 1.5, (Ll.z - .55) / 1.3);
           E += WARM * uLI[i] * .0085 * exp(-dot(d, d));             /* light bounced off the lit wall */
         }
         vec2 dh = vec2((P.x - uLogo.x) / 1.6, (P.z - .4) / 1.2);
         E += uHalo * uHaloI * .18 * exp(-dot(dh, dh));
         float m = fbm(P.xz * vec2(.8, 1.1)) * .55 + fbm(P.xz * 6.) * .3 + noise(P.xz * 80.) * .15;
-        float ao = mix(.4, 1., smoothstep(0., .45, P.z));
+        float dw = min(P.z, uCX - P.x);
+        float ao = mix(.4, 1., smoothstep(0., .45, dw));
         /* saw-cut joints in the concrete, every 2.4 m */
         vec2 jg = abs(fract(P.xz / 2.4 + vec2(.5, .0)) - .5) * 2.4;
         float joint = 1. - .45 * (1. - smoothstep(.0, .012, min(jg.x, jg.y)));
@@ -264,7 +293,7 @@ function buildScene() {
         vec2 bq = abs(P.xz - uBench.xy) - vec2(.86, .2);
         float bs = 1. - .7 * (1. - smoothstep(-.05, .32, max(bq.x, bq.y)));
         ao *= joint * bs;
-        float far = 1. - smoothstep(5., ${DEPTH - 2}., P.z);
+        float far = 1. - smoothstep(6., 14., dw);
         vec3 c = vec3(.11, .107, .102) * (.8 + .4 * m) * E * ao * far;
         gl_FragColor = vec4(c, ${MOBILE ? "1." : "mix(.78, .9, m)"});
         #include <tonemapping_fragment>
@@ -290,7 +319,7 @@ function buildScene() {
     uniforms: shared, vertexShader: VS,
     fragmentShader: GLSL + `
       void main(){
-        vec3 P = vW; vec3 E = vec3(uAmb * (1.1 - smoothstep(0., 8., P.z) * .7));
+        vec3 P = vW; vec3 E = vec3(uAmb * (1.1 - smoothstep(0., 8., min(P.z, uCX - P.x)) * .7));
         for (int i = 0; i < MAXL; i++) { if (i >= uLN) break; vec2 d = vec2(P.x - uLF[i].x, P.z - uLF[i].z); E += WARM * uLI[i] * .004 * exp(-dot(d, d) * 2.5); }
         float seam = 1. - .4 * (1. - smoothstep(0., .012, abs(fract(P.x / 1.2 + .5) - .5)));
         gl_FragColor = vec4(vec3(.09) * E * seam, 1.);
@@ -301,15 +330,20 @@ function buildScene() {
   const ceil = new Mesh(new PlaneGeometry(len, DEPTH), ceilMat);
   ceil.rotation.x = Math.PI / 2; ceil.position.set(midX, CEIL, DEPTH / 2); scene.add(ceil);
   const endMat = new MeshBasicMaterial({ color: 0x0a0a0b, toneMapped: false });
-  [[wallStart, Math.PI / 2], [wallEnd, -Math.PI / 2]].forEach(([x, r]) => {
+  [[wallStart, Math.PI / 2]].forEach(([x, r]) => {
     const m = new Mesh(new PlaneGeometry(DEPTH, CEIL - FLOOR), endMat);
     m.rotation.y = r; m.position.set(x, (CEIL + FLOOR) / 2, DEPTH / 2); scene.add(m);
   });
 
   /* the track and its lamps */
   const metal = new MeshStandardMaterial({ color: 0x141416, roughness: .3, metalness: .9, envMapIntensity: .8 });
-  const rail = new Mesh(new BoxGeometry(len - .4, .03, .045), metal);
-  rail.position.set(midX, CEIL - .015, TRACK_Z); scene.add(rail);
+  /* an L-shaped track that turns the corner with the walls */
+  const r0 = CX - TRACK_Z - wallStart - .2;
+  const rail = new Mesh(new BoxGeometry(r0 + .0225, .03, .045), metal);
+  rail.position.set(wallStart + .2 + r0 / 2 + .011, CEIL - .015, TRACK_Z); scene.add(rail);
+  const r1 = DEPTH - .2 - TRACK_Z;
+  const rail2 = new Mesh(new BoxGeometry(.045, .03, r1), metal);
+  rail2.position.set(CX - TRACK_Z, CEIL - .015, TRACK_Z + r1 / 2); scene.add(rail2);
   const beamMat = () => new ShaderMaterial({
     uniforms: { uK: { value: 0 } }, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, toneMapped: false,
     vertexShader: `varying float vV; varying float vF; void main(){ vV = uv.y; vec4 mv = modelViewMatrix * vec4(position,1.);
@@ -317,12 +351,12 @@ function buildScene() {
     fragmentShader: `uniform float uK; varying float vV; varying float vF;
       void main(){ float a = uK * pow(vV, 2.2) * pow(vF, 2.5); gl_FragColor = vec4(vec3(1., .95, .87) * a, 1.); }`
   });
-  /* addLight(aimX, aimY, radius on the wall, occluder) -> a light the update loop drives */
-  state.addLight = (x, ty, r, occ) => {
-    const from = new Vector3(x, CEIL - .2, TRACK_Z), to = new Vector3(x, ty, 0);
+  /* addLight(wall, along, aimY, radius on the wall, occluder) -> a light the update loop drives */
+  state.addLight = (wi, x, ty, r, occ) => {
+    const from = wp(wi, x, CEIL - .2, TRACK_Z), to = wp(wi, x, ty, 0);
     const h = from.distanceTo(to), outer = Math.atan(r / h);
-    const L = { pos: from, dir: to.clone().sub(from).normalize(), cOut: Math.cos(outer), cIn: Math.cos(outer * .38), occ, I: 0, i: state.lights.length };
-    const stem = new Mesh(new CylinderGeometry(.007, .007, .16, 8), metal); stem.position.set(x, CEIL - .09, TRACK_Z); scene.add(stem);
+    const L = { wall: wi, pos: from, dir: to.clone().sub(from).normalize(), cOut: Math.cos(outer), cIn: Math.cos(outer * .38), occ, I: 0, i: state.lights.length };
+    const stem = new Mesh(new CylinderGeometry(.007, .007, .16, 8), metal); wp(wi, x, CEIL - .09, TRACK_Z, stem.position); scene.add(stem);
     const can = new Group(); can.position.copy(from);
     const body = new Mesh(new CylinderGeometry(.044, .05, .18, 28), metal); body.rotation.x = Math.PI / 2; can.add(body);
     const lens = new Mesh(new CylinderGeometry(.038, .038, .004, 28), new MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
@@ -338,7 +372,7 @@ function buildScene() {
   };
 
   /* a bench, because people sit in front of the works */
-  const benchX = graphics.length > 2 ? (graphics[1].x + graphics[2].x) / 2 : (graphics[0] ? graphics[0].x + 2 : 6);
+  const benchX = graphics.length > 1 ? (graphics[0].x + graphics[1].x) / 2 : 6;
   const wood = new MeshStandardMaterial({ color: 0x2a221c, roughness: .55, metalness: 0, envMapIntensity: .5 });
   const bench = new Group();
   const seat = new Mesh(new BoxGeometry(1.7, .06, .42), wood); seat.position.y = FLOOR + .44; bench.add(seat);
@@ -350,14 +384,14 @@ function buildScene() {
   buildLogo();
   buildWorks();
   wallTitle = textPlane(3.7, 1.85, drawWallTitle); wallTitle.mesh.position.set(titleX + .15, .05, .01);
-  if (motion.length) { motionTitle = textPlane(3.7, 1.85, drawMotionTitle); motionTitle.mesh.position.set(motionX + 1.4, .05, .01); }
+  if (motion.length) { motionTitle = textPlane(3.7, 1.85, drawMotionTitle); wp(1, motionS + 1.4, .05, .01, motionTitle.mesh.position); motionTitle.mesh.rotation.y = WALLS[1].ry; }
   const add = state.addLight;
   state.fx = {
-    logo: add(0, -.1, 1.55, { logo: true }),
-    title: add(titleX + .15, -.1, 1.9, null),
-    motion: motion.length ? add(motionX + 1.4, -.1, 1.9, null) : null
+    logo: add(0, 0, -.1, 1.55, { logo: true }),
+    title: add(0, titleX + .15, -.1, 1.9, null),
+    motion: motion.length ? add(1, motionS + 1.4, -.1, 1.9, null) : null
   };
-  works.forEach((w) => { if (w.g) w.fx = add(w.x, Y0 - w.ht * .08, Math.hypot(w.wd, w.ht) * .5 * 1.25 + .55, { w }); });
+  works.forEach((w) => { if (w.g) w.fx = add(w.wall, w.s, Y0 - w.ht * .08, Math.hypot(w.wd, w.ht) * .5 * 1.25 + .55, { w }); });
   buildDust();
   layoutCams();
 }
@@ -380,7 +414,9 @@ function markMask() {
 function buildDust() {
   const n = MOBILE ? 700 : 1800, p = [], r = [];
   for (let i = 0; i < n; i++) {
-    p.push(wallStartX + Math.random() * (wallEndX - wallStartX), FLOOR + Math.random() * (CEIL - FLOOR), .08 + Math.random() * 2.1);
+    const L = state.layout, y = FLOOR + Math.random() * (CEIL - FLOOR), d = .08 + Math.random() * 2.1;
+    if (i % 3) p.push(L.wallStart + Math.random() * (L.CX - L.wallStart), y, d);
+    else p.push(L.CX - d, y, Math.random() * L.Zend);
     r.push(Math.random());
   }
   const g = new BufferGeometry();
@@ -522,7 +558,7 @@ function buildWorks() {
   const side = new MeshStandardMaterial({ color: 0x0d0d0f, roughness: .45, metalness: .2, envMapIntensity: .6 });
   const bezel = new MeshStandardMaterial({ color: 0x050506, roughness: .28, metalness: .6, envMapIntensity: .22 });
   works.forEach((w) => {
-    if (w.x == null) return;
+    if (w.s == null) return;
     const g = new Group();
     const thick = w.motion ? .08 : .045;
     const block = new Mesh(new BoxGeometry(w.wd + (w.motion ? .1 : 0), w.ht + (w.motion ? .1 : 0), thick), w.motion ? bezel : side);
@@ -539,10 +575,11 @@ function buildWorks() {
     const sh = new Mesh(new PlaneGeometry(w.wd * 1.6 + .12, w.ht * 1.6 + .12), new MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0, toneMapped: false }));
     sh.position.set(0, -.015, -.04 - thick / 2 + .001);
     g.add(sh);
-    g.position.set(w.x, Y0, .05 + thick / 2);
+    w.d0 = .05 + thick / 2; w.ry0 = WALLS[w.wall].ry;
+    wp(w.wall, w.s, Y0, w.d0, g.position); g.rotation.order = "YXZ"; g.rotation.y = w.ry0;
     scene.add(g);
     const pl = textPlane(.62, .31, (x, W, H) => drawPlacard(x, W, H, w));
-    pl.mesh.position.set(w.x + w.wd / 2 + .5, Y0 - w.ht / 2 + .16, .006);
+    wp(w.wall, w.s + w.wd / 2 + .5, Y0 - w.ht / 2 + .16, .006, pl.mesh.position); pl.mesh.rotation.y = w.ry0;
     placards.push(pl);
     w.g = g; w.face = face; w.shadow = sh; w.mat = mat; w.var = 0; w.next = 0; w.light = 0; w.hov = 0; w.pl = pl;
     art.push(face);
@@ -607,18 +644,18 @@ function layoutCams() {
       const d = fit(span, 3.4, .9, .98);
       c.tgt.set(cx + .5, Y0 - .1, 0); c.pos.set(cx - 1.4, Y0 + .45, d);
     } else if (s.key === "motion") {
-      const d = fit(portrait ? 4.2 : 8, 3, .9, .98);
-      c.tgt.set(L.motionX + (portrait ? 1.6 : 2.6), Y0 - .1, 0); c.pos.set(L.motionX + (portrait ? 1.2 : 1.4), Y0 + .35, d);
+      const d = fit(portrait ? 3.4 : 8, 3, .9, .98);
+      wp(1, L.motionS + (portrait ? .8 : 2.6), Y0 - .1, 0, c.tgt); wp(1, L.motionS + (portrait ? .6 : 1.4), Y0 + .35, d, c.pos);
     } else if (s.key === "end") {
       /* the camera steps back from the last work and turns a little to take in the room */
       const lw = hung[hung.length - 1];
       const d = fit(lw.wd, lw.ht, portrait ? .5 : .6, portrait ? .8 : .66);
-      c.tgt.set(lw.x - (portrait ? 2.5 : 4.5), Y0 - .1, 0); c.pos.set(lw.x + (portrait ? .4 : 1), Y0 + .55, d + (portrait ? 3.5 : 4.2));
+      wp(lw.wall, lw.s - (portrait ? 2.5 : 4.5), Y0 - .1, 0, c.tgt); wp(lw.wall, lw.s + (portrait ? .4 : 1), Y0 + .55, d + (portrait ? 3.5 : 4.2), c.pos);
     } else {
       const w = s.w;
       const d = fit(w.wd, w.ht, portrait ? .5 : .6, portrait ? .8 : .66);
       const lift = portrait ? .18 : .1;
-      c.tgt.set(w.x, Y0 - w.ht * lift, 0); c.pos.set(w.x, Y0 - w.ht * lift * .6 + .04, d + .05);
+      wp(w.wall, w.s, Y0 - w.ht * lift, 0, c.tgt); wp(w.wall, w.s, Y0 - w.ht * lift * .6 + .04, d + .05, c.pos);
     }
     return c;
   });
@@ -673,10 +710,12 @@ function update(dt) {
   const k = clamp(Math.floor(s), 0, N - 2), f = clamp(s - k), e = plateau(f);
   const A = cams[k], B = cams[k + 1];
   pos.lerpVectors(A.pos, B.pos, e); tgt.lerpVectors(A.tgt, B.tgt, e);
-  const lateral = Math.abs(B.tgt.x - A.tgt.x);
-  pos.z += Math.sin(e * Math.PI) * Math.min(lateral * .16, 1.4);
+  /* between two stops the camera breathes out, away from what it looks at; turning the corner it swings round */
+  const lateral = A.tgt.distanceTo(B.tgt);
+  tmp.subVectors(pos, tgt).setY(0).normalize();
+  pos.addScaledVector(tmp, Math.sin(e * Math.PI) * Math.min(lateral * .16, 1.4));
   const par = RM.matches ? 0 : 1;
-  pos.x += state.mouseS.x * .14 * par; pos.y += state.mouseS.y * .09 * par;
+  pos.x += tmp.z * state.mouseS.x * .14 * par; pos.z += -tmp.x * state.mouseS.x * .14 * par; pos.y += state.mouseS.y * .09 * par;
   camera.position.copy(pos); camera.lookAt(tgt);
 
   /* lights: off in the hero, on once the wall is revealed */
@@ -690,7 +729,7 @@ function update(dt) {
     const i = Lg.i;
     Lg.I = I;
     U.uLF.value[i].copy(Lg.pos); U.uLD.value[i].copy(Lg.dir); U.uLC.value[i].set(Lg.cOut, Lg.cIn);
-    U.uLI.value[i] = I * LUX;
+    U.uLI.value[i] = I * LUX; U.uLW.value[i] = Lg.wall;
     if (occ) { U.uLB.value[i].set(occ[0], occ[1], occ[2], occ[3]); U.uLZ.value[i] = occ[4]; } else U.uLZ.value[i] = 0;
     Lg.beam.uniforms.uK.value = I * .06;
     Lg.lens.color.setScalar(.03 + Math.min(1, I * 1.4));
@@ -749,14 +788,15 @@ function update(dt) {
     u.uLight.value = (w.motion ? .06 : .02) + Lt * (w.motion ? 1.02 : 1.0);
     u.uHover.value = RM.matches ? 0 : w.hov;
     u.uTime.value = t;
-    w.g.position.z = .05 + .045 / 2 + fo * .05 + w.hov * .04;
+    const dz = w.d0 + fo * .05 + w.hov * .04;
+    wp(w.wall, w.s, w.g.position.y, dz, w.g.position);
     const tilt = RM.matches ? 0 : 1;
-    w.g.rotation.y = MathUtils.lerp(w.g.rotation.y, (state.hover === w ? state.mouseS.x * .1 : 0) * tilt, .1);
+    w.g.rotation.y = MathUtils.lerp(w.g.rotation.y, w.ry0 + (state.hover === w ? state.mouseS.x * .1 : 0) * tilt, .1);
     w.g.rotation.x = MathUtils.lerp(w.g.rotation.x, (state.hover === w ? -state.mouseS.y * .07 : 0) * tilt, .1);
     w.shadow.material.opacity = .35 + fo * .15;          /* contact shadow only: the cast shadow is the light's */
     w.pl.mat.opacity = Math.max(lights * (.25 + .75 * fo), endF * .7);
     const bw = w.wd / 2 + (w.motion ? .05 : 0), bh = w.ht / 2 + (w.motion ? .05 : 0);
-    drive(w.fx, Lt * (w.motion ? .55 : 1), [w.x, w.g.position.y, bw, bh, w.g.position.z + (w.motion ? .04 : .0225)]);
+    drive(w.fx, Lt * (w.motion ? .55 : 1), [w.s, w.g.position.y, bw, bh, dz + (w.motion ? .04 : .0225)]);
     /* variations crossfade while the work is in front of you */
     if (w.texs.length > 1 && !RM.matches) {
       if (fo > .7) {
@@ -885,29 +925,46 @@ function renderIndex() {
       <span class="ix__y">${esc(w.d.year)}</span>
       <svg aria-hidden="true"><use href="#arrow"/></svg>
     </a>`).join("");
-  if (state.ixReset) state.ixReset();
+  renderViewer();
 }
-/* the viewer beside the list: hovering (or focusing) a row shows that piece, whole, in a lit frame */
+/* the viewer beside the list: every piece is stacked in it, decoded ahead of time; hovering (or focusing)
+   a row just lifts the matching image, so it is always there at once */
+const ixSrc = (w) => w.motion ? w.tex[0] : `assets/${w.d.slides[0].src}.webp`;
+function renderViewer() {
+  const fr = $(".ixv__frame");
+  if (!fr) return;
+  if (!fr.dataset.built) {
+    fr.innerHTML = listed.map((w) => `<img alt="" data-no="${w.no}" decoding="async" data-src="${esc(ixSrc(w))}" src="${esc(w.tex[0] || "")}">`).join("");
+    fr.dataset.built = "1";
+  }
+  state.ixCur = null;
+  ixShow($(".ix__row", $("#ix")));
+}
+function ixLoad() {
+  /* swap the small thumbnails (already cached by the wall) for the full images, and decode them now */
+  $$(".ixv__frame img[data-src]").forEach((im) => {
+    const big = new Image(); big.decoding = "async"; big.src = im.dataset.src;
+    (big.decode ? big.decode() : Promise.resolve()).then(() => { im.src = big.src; }, () => {});
+    im.removeAttribute("data-src");
+  });
+}
+function ixShow(r) {
+  if (!r || r === state.ixCur) return;
+  state.ixCur = r;
+  $$(".ix__row", $("#ix")).forEach((x) => x.classList.toggle("is-on", x === r));
+  const w = works[+r.dataset.open - 1];
+  $("#ixv-n").textContent = pad(w.ixNo);
+  $("#ixv-t").textContent = w.d.title;
+  $("#ixv-m").textContent = `${catOf(w)} · ${w.d.year}`;
+  $$(".ixv__frame img").forEach((im) => im.classList.toggle("on", +im.dataset.no === w.no));
+}
 (() => {
-  const ix = $("#ix"), A = $("#ixv-a"), B = $("#ixv-b");
-  let front = A, cur = null;
-  const show = (r) => {
-    if (!r || r === cur) return;
-    cur = r;
-    $$(".ix__row", ix).forEach((x) => x.classList.toggle("is-on", x === r));
-    const w = works[+r.dataset.open - 1];
-    $("#ixv-n").textContent = pad(w.ixNo);
-    $("#ixv-t").textContent = w.d.title;
-    $("#ixv-m").textContent = `${catOf(w)} · ${w.d.year}`;
-    const src = w.motion ? w.tex[0] : `assets/${w.d.slides[0].src}.webp`;
-    const back = front === A ? B : A;
-    back.onload = () => { if (cur !== r) return; back.classList.add("on"); front.classList.remove("on"); front = back; };
-    back.src = src;
-    if (back.complete && back.naturalWidth) back.onload();
-  };
-  ix.addEventListener("pointerover", (e) => show(e.target.closest(".ix__row")));
-  ix.addEventListener("focusin", (e) => show(e.target.closest(".ix__row")));
-  state.ixReset = () => { cur = null; show($(".ix__row", ix)); };
+  const ix = $("#ix");
+  ix.addEventListener("pointerover", (e) => ixShow(e.target.closest(".ix__row")));
+  ix.addEventListener("pointermove", (e) => ixShow(e.target.closest(".ix__row")));
+  ix.addEventListener("focusin", (e) => ixShow(e.target.closest(".ix__row")));
+  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { ixLoad(); io.disconnect(); } }, { rootMargin: "150% 0px" });
+  io.observe($("#index"));
 })();
 
 /* ============================================================ statement */
