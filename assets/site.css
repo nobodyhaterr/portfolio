@@ -74,15 +74,9 @@ main:focus { outline: none; }
 }
 @keyframes grain { 0%{transform:translate(0,0)} 20%{transform:translate(-3%,2%)} 40%{transform:translate(2%,-4%)} 60%{transform:translate(-4%,-1%)} 80%{transform:translate(3%,3%)} 100%{transform:translate(0,0)} }
 
-.loader {
-  position: fixed; inset: 0; z-index: 90; display: grid; place-content: center; justify-items: center; gap: 1.5rem;
-  background: var(--void); transition: opacity .9s var(--ease), visibility 0s .9s;
-}
-.loader__mark { width: 2.25rem; color: var(--ink); animation: breathe 1.6s var(--ease-io) infinite; }
-.loader__t { font: 500 .75rem/1 var(--ui); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
-.loader__t b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; margin-left: .5em; }
-@keyframes breathe { 50% { opacity: .35; transform: scale(.94); } }
-html:not(.is-loading) .loader { opacity: 0; visibility: hidden; }
+/* no loading screen: the canvas fades in on its first frame, the works stream in after */
+.gl { transition: opacity .8s var(--ease); }
+.is-loading .gl { opacity: 0; }
 
 /* ---------- header ---------- */
 .bar {
@@ -228,23 +222,16 @@ html:not(.is-loading) .loader { opacity: 0; visibility: hidden; }
   .ix__row .ix__thumb { display: block; width: 4rem; height: 5rem; object-fit: cover; border-radius: 4px; }
   .ix__c, .ix__row svg { display: none; }
 }
-/* index: the way into the archive */
-.ix__more { margin-top: clamp(3rem, 6vw, 5rem); }
+/* index: the way into the archive, a small quiet pill */
+.ix__more { margin-top: 1.75rem; display: flex; }
 .ix__all {
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem 2rem;
-  padding: clamp(1.75rem, 3vw, 2.5rem) clamp(1.5rem, 3vw, 2.5rem); border-radius: 18px; overflow: hidden;
-  background: linear-gradient(120deg, var(--panel), #121213 60%); box-shadow: inset 0 0 0 1px var(--line);
-  transition: box-shadow .4s ease;
+  display: inline-flex; align-items: center; gap: .375rem; min-height: 1.875rem; padding: 0 .75rem 0 .875rem; border-radius: 999px;
+  font: 600 .6875rem/1 var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2);
+  box-shadow: inset 0 0 0 1px var(--line-2); transition: color .2s, box-shadow .2s;
 }
-.ix__all::before { content: ""; position: absolute; inset: -40% -10% auto auto; width: 60%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(closest-side, rgb(255 106 61 / .16), transparent); opacity: .5; transition: opacity .6s var(--ease), transform .9s var(--ease); pointer-events: none; }
-.ix__all:hover { box-shadow: inset 0 0 0 1px var(--line-2); }
-.ix__all:hover::before { opacity: 1; transform: translate(-6%, 8%); }
-.ix__all-k { grid-column: 1; font: 600 .75rem/1 var(--ui); letter-spacing: .14em; text-transform: uppercase; color: var(--ember); }
-.ix__all-t { grid-column: 1; font: 650 clamp(1.75rem, 1rem + 2.6vw, 3.25rem)/1 var(--display); letter-spacing: -.035em; }
-.ix__all-s { grid-column: 1; color: var(--ink-2); max-width: 46ch; }
-.ix__all-a { grid-column: 2; grid-row: 1 / span 3; width: 3.5rem; height: 3.5rem; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--void); transition: transform .5s var(--ease); }
-.ix__all-a svg { width: 1.375rem; height: 1.375rem; }
-.ix__all:hover .ix__all-a { transform: translateX(4px) rotate(-8deg); }
+.ix__all svg { width: .8125rem; height: .8125rem; transition: transform .4s var(--ease); }
+.ix__all:hover { color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink-2); }
+.ix__all:hover svg { transform: translateX(2px); }
 /* hero actions */
 .hero__acts { display: flex; align-items: center; gap: clamp(1rem, 3vw, 2.5rem); }
 .hero__cta { min-height: 2.75rem; white-space: nowrap; }
@@ -405,7 +392,7 @@ html:not(.js) .panel--hero { opacity: 1; visibility: visible; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .grain, .loader__mark, .cue i::after { animation: none; }
+  .grain, .cue i::after { animation: none; }
   .js .rv { opacity: 1; transform: none; transition: none; }
   .sheet.enter .sh, .sheet.enter .sheet__bg, .sheet.leave .sh, .sheet.leave .sheet__bg { animation-duration: .01s; }
 }

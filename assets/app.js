@@ -5,7 +5,7 @@ import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, Group, Mesh, PlaneGeometry, BoxGeometry, ExtrudeGeometry, ConeGeometry, CylinderGeometry,
   AdditiveBlending, DoubleSide, Vector4, Points, BufferGeometry, Float32BufferAttribute,
   ShaderMaterial, MeshPhysicalMaterial, MeshStandardMaterial, MeshBasicMaterial, TextureLoader, CanvasTexture,
-  SRGBColorSpace, ACESFilmicToneMapping, PMREMGenerator, Vector2, Vector3, Raycaster, DirectionalLight, SpotLight, Matrix3, RepeatWrapping,
+  SRGBColorSpace, ACESFilmicToneMapping, PMREMGenerator, Vector2, Vector3, Raycaster, DirectionalLight, SpotLight, Matrix3,
   LinearFilter, LinearMipmapLinearFilter, MathUtils, SVGLoader, RoomEnvironment, Reflector
 } from "./vendor/three.min.js";
 
@@ -161,7 +161,7 @@ function buildScene() {
   camera = new PerspectiveCamera(FOV, innerWidth / innerHeight, 0.1, 200);
   const pm = new PMREMGenerator(gl);
   scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentRotation.set(.35, Math.PI * .82, 0);   /* keep the room's bright panels off the logo's front face */
+  scene.environmentRotation.set(.3, Math.PI * .66, 0);    /* one soft panel sweeps across the gloss-black logo as it turns */
   pm.dispose();
 
   logoSpot = new SpotLight(0xfff1de, 0, 9, .5, .8, 2);
@@ -437,6 +437,7 @@ function buildScene() {
   buildDust();
   Q.apply(true);
   layoutCams();
+  gl.compile(scene, camera);               /* compile every shader now, not mid-scroll */
 }
 
 /* the mark's silhouette, for the shadow the logo casts on the wall (mipmapped: blur for free) */
@@ -496,29 +497,6 @@ function buildDust() {
 }
 
 /* ---------- the mark, extruded; four tiles carve it out of a solid block on arrival ---------- */
-function brushedMaps() {
-  /* horizontal brushing, a few deeper scratches, and a faint machined ring pattern; tiled across the mark */
-  const n = 512, c = document.createElement("canvas"); c.width = c.height = n;
-  const x = c.getContext("2d");
-  x.fillStyle = "#8a8a8a"; x.fillRect(0, 0, n, n);
-  for (let i = 0; i < 2600; i++) {
-    const y = Math.random() * n, l = 40 + Math.random() * 380, x0 = Math.random() * n, v = 110 + Math.random() * 60 | 0;
-    x.strokeStyle = `rgba(${v},${v},${v},${.08 + Math.random() * .18})`; x.lineWidth = Math.random() < .9 ? 1 : 2;
-    x.beginPath(); x.moveTo(x0, y); x.lineTo(x0 + l, y + (Math.random() - .5) * 1.2); x.stroke();
-    x.beginPath(); x.moveTo(x0 - n, y); x.lineTo(x0 - n + l, y); x.stroke();
-  }
-  for (let i = 0; i < 26; i++) {
-    const y = Math.random() * n, x0 = Math.random() * n;
-    x.strokeStyle = `rgba(230,230,230,${.15 + Math.random() * .2})`; x.lineWidth = .7;
-    x.beginPath(); x.moveTo(x0, y); x.lineTo(x0 + 60 + Math.random() * 200, y + (Math.random() - .5) * 30); x.stroke();
-  }
-  const id = x.getImageData(0, 0, n, n), d = id.data;
-  for (let i = 0; i < d.length; i += 4) { const g = (Math.random() - .5) * 26; d[i] += g; d[i + 1] += g; d[i + 2] += g; }
-  x.putImageData(id, 0, 0);
-  const rough = new CanvasTexture(c), bump = new CanvasTexture(c);
-  [rough, bump].forEach((t) => { t.wrapS = t.wrapT = RepeatWrapping; t.repeat.set(1 / 300, 1 / 300); t.anisotropy = 8; });
-  return { rough, bump };
-}
 function buildLogo() {
   const MARK = "M0 0H278V70A72 72 0 0 0 350 142H420V420H208A72 72 0 0 0 136 492V562H0V425H68.5A73.5 73.5 0 0 0 68.5 278H0Z M136 136H210A74 74 0 0 1 284 210V283H210A74 74 0 0 1 136 209Z";
   const TILES = [
@@ -536,11 +514,10 @@ function buildLogo() {
     g.scale(sc, -sc, -sc);                       /* flip y (svg is y-down) and z together: a rotation, so faces keep their winding */
     return g;
   };
-  const maps = brushedMaps();
+  /* gloss black: a deep lacquer that mirrors the room (and the ember glow in the dark) */
   const mat = new MeshPhysicalMaterial({
-    color: 0x232327, metalness: 1, roughness: .5, roughnessMap: maps.rough, bumpMap: maps.bump, bumpScale: .4,
-    anisotropy: .8, anisotropyRotation: 0, clearcoat: 1, clearcoatRoughness: .08,
-    sheen: .15, sheenColor: new Color(0xff8a5c), sheenRoughness: .5, envMapIntensity: 1.1
+    color: 0x020203, metalness: 0, roughness: .1, clearcoat: 1, clearcoatRoughness: .02,
+    reflectivity: .5, envMapIntensity: .2
   });
   logo = new Group();
   const mark = new Mesh(geo(MARK, "evenodd"), mat);
@@ -700,15 +677,14 @@ function layoutCams() {
 }
 
 /* ---------- progress / loader ---------- */
-const ln = $("#loader-n");
-function progress() { if (toLoad) ln.textContent = Math.round((loaded / toLoad) * 100) + "%"; if (loaded >= toLoad) reveal(); }
+function progress() {}
 let revealed = false;
 function reveal() {
   if (revealed) return; revealed = true;
   root.classList.remove("is-loading");
-  state.ready = true; state.introStart = performance.now() + 450;
+  state.ready = true; state.introStart = performance.now() + 120;
 }
-setTimeout(reveal, 4000);                 /* never wait forever on a slow image */
+setTimeout(reveal, 1200);                 /* a deep link or a scrolled reload may skip the first frame */
 if (!gl) reveal();
 
 /* ================================================================= frame */
@@ -731,6 +707,7 @@ function frame(now) {
   const t0 = performance.now();
   update(still ? dt * 2 : dt);
   gl.render(scene, camera);
+  if (!revealed) reveal();                /* the first frame is on screen: show it */
   Q.tick(still ? dt : Math.max(dt, (performance.now() - t0) / 1000));
 }
 

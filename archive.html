@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Loose — nobodyhaterr</title>
-<meta name="description" content="Everything NOBODYHATERR® has made, spread out on the table: posters, covers, experiments and motion stills.">
+<meta name="description" content="Everything NOBODYHATERR® has made, loose: posters, covers, experiments and motion stills.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#09090a">
 <link rel="canonical" href="https://nobodyhaterr.dev/archive">
@@ -18,25 +18,18 @@
   <symbol id="back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
-  <symbol id="shuffle" viewBox="0 0 24 24"><path d="M4 7h3.5c4.5 0 4.5 10 9 10H20M4 17h3.5c1.6 0 2.6-1.3 3.4-3M20 7h-3.5c-1.6 0-2.6 1.3-3.4 3M17 4l3 3-3 3M17 14l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 <div class="grain" aria-hidden="true"></div>
 
 <header class="vr__bar">
   <a class="btn btn--ghost vr__back" href="index.html#index"><svg aria-hidden="true"><use href="#back"/></svg><span data-t="back">Back</span></a>
+  <p class="vr__count" id="count" aria-hidden="true"></p>
 </header>
 
 <main id="main">
   <h1 class="sr" data-t="title">Everything, loose</h1>
-  <div class="vr__intro" aria-hidden="true">
-    <p class="kicker" data-t="kicker">Archive</p>
-    <p class="vr__word" data-t="word">Loose.</p>
-    <p class="vr__hint" data-t="hint">Everything, spread out on the table. Drag things around, open one to see it whole.</p>
-  </div>
-  <div class="vr__table" id="table" role="list"></div>
+  <div class="vr__grid" id="grid" role="list"></div>
 </main>
-
-<button class="btn btn--ghost vr__shuffle" id="shuffle" type="button"><svg aria-hidden="true"><use href="#shuffle"/></svg><span data-t="shuffle">Shuffle</span></button>
 
 <div class="vr__box" id="box" role="dialog" aria-modal="true" aria-label="Viewer" hidden>
   <div class="vr__boxbg" data-close></div>
