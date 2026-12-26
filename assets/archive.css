@@ -11,15 +11,13 @@
 .vr__back:hover svg { transform: translateX(-3px); }
 .vr__count { font: 600 .6875rem/1 var(--ui); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
 
-/* the grid: square tiles, edge to edge, like contact sheets laid side by side */
-.vr__grid {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px;
-  padding: calc(var(--bar-h) + 1rem) var(--gut) 4rem;
-}
-@media (min-width: 1500px) { .vr__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 640px) { .vr__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: 0; } }
+/* the wall: archive.js places every piece at its own proportions (covers square, posters whole,
+   stills wide) and packs them so they interlock, a poster beside a stack of covers */
+.vr__wall { padding: calc(var(--bar-h) + 1rem) var(--gut) 4rem; }
+@media (max-width: 640px) { .vr__wall { padding-inline: 0; } }
+.vr__grid { position: relative; min-height: 60vh; }
 .vr__it {
-  position: relative; display: block; aspect-ratio: 1; overflow: hidden; padding: 0; background: var(--panel);
+  position: absolute; display: block; overflow: hidden; padding: 0; background: var(--panel);
   cursor: zoom-in; opacity: 0; transition: opacity .7s var(--ease) var(--d, 0ms);
 }
 .vr__it.is-in { opacity: 1; }
