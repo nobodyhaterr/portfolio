@@ -33,10 +33,10 @@ a svg { width: 1.0625rem; height: 1.0625rem; }
 <body>
 <main>
   <h1 aria-label="404"><span aria-hidden="true">4</span><svg class="mark" viewBox="0 0 420 562" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M0 0H278V70A72 72 0 0 0 350 142H420V420H208A72 72 0 0 0 136 492V562H0V425H68.5A73.5 73.5 0 0 0 68.5 278H0Z M136 136H210A74 74 0 0 1 284 210V283H210A74 74 0 0 1 136 209Z"/></svg><span aria-hidden="true">4</span></h1>
-  <p class="k" id="k">Not on the wall</p>
-  <p class="msg" id="msg">This piece was never hung.</p>
+  <p class="k" id="k">Lost pixel</p>
+  <p class="msg" id="msg">This piece never took shape.</p>
   <p class="path" id="path"></p>
-  <a href="/"><span id="btn">Back to the exhibition</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+  <a href="/"><span id="btn">Back to the works</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
 </main>
 <script>
 (function () {
@@ -44,9 +44,9 @@ a svg { width: 1.0625rem; height: 1.0625rem; }
   try { l = localStorage.getItem("lang"); } catch (e) {}
   if (l === "fr" || (!l && /^fr/i.test(navigator.language))) {
     document.documentElement.lang = "fr";
-    document.getElementById("k").textContent = "Pas sur le mur";
-    document.getElementById("msg").textContent = "Cette pièce n’a jamais été accrochée.";
-    document.getElementById("btn").textContent = "Retour à l’exposition";
+    document.getElementById("k").textContent = "Pixel perdu";
+    document.getElementById("msg").textContent = "Cette pièce n’a jamais pris forme.";
+    document.getElementById("btn").textContent = "Retour aux œuvres";
   }
   document.getElementById("path").textContent = location.host + location.pathname;
 })();

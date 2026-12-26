@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>nobodyhaterr - Graphic designer</title>
-<meta name="description" content="NOBODYHATERR® is an independent graphic designer: visual experiments, art direction, covers, posters and motion. Walk through the exhibition.">
+<meta name="description" content="NOBODYHATERR® is an independent graphic designer: visual experiments, art direction, covers, posters and motion. Fly over every piece, pixel by pixel.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#09090a">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -26,6 +26,7 @@
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="modulepreload" href="assets/vendor/three.min.js">
+<link rel="modulepreload" href="assets/relief.js">
 <link rel="stylesheet" href="assets/site.css">
 <script>document.documentElement.classList.add("js");</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Person","name":"NOBODYHATERR","url":"https://nobodyhaterr.dev/","jobTitle":"Graphic designer","sameAs":["https://instagram.com/nobodyhaterr"]}</script>
@@ -66,7 +67,7 @@
 </header>
 
 <main id="main" tabindex="-1">
-  <!-- THE EXHIBITION: a tall scroll track; the camera follows it -->
+  <!-- THE RELIEF: a tall scroll track; the camera follows it -->
   <section class="stage" id="top" aria-labelledby="h1">
     <div class="stage__track" id="track"></div>
     <div class="hud" id="hud">
@@ -76,16 +77,16 @@
         <h1 class="hero__title" id="h1"><span class="sr">NOBODYHATERR® — </span><span data-i18n-html="hero.title">Graphic design &amp;<br>visual experimentation.</span></h1>
         <div class="hero__acts">
           <a class="btn btn--ghost hero__cta" href="#contact"><span data-i18n="hero.cta">Get in touch</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
-          <a class="cue" href="#work" data-go="intro"><span data-i18n="hero.scroll">Scroll to enter the exhibition</span><i aria-hidden="true"></i></a>
+          <a class="cue" href="#work" data-go="intro"><span data-i18n="hero.scroll">Scroll to fly over the pixels</span><i aria-hidden="true"></i></a>
         </div>
       </div>
       <div class="panel panel--side" data-stop="intro" id="work">
-        <p class="kicker" data-i18n="wall.kicker">Exhibition · 2026</p>
+        <p class="kicker" data-i18n="wall.kicker">In relief · 2026</p>
         <h2 class="sr" data-i18n="wall.title">Selected works</h2>
         <p class="sub" data-i18n="wall.sub" data-fill>…</p>
       </div>
       <div class="panel panel--side" data-stop="motion" id="motion">
-        <p class="kicker" data-i18n="motion.kicker">Room II</p>
+        <p class="kicker" data-i18n="motion.kicker">Live signal</p>
         <h2 class="sr" data-i18n="motion.title">Motion</h2>
         <p class="sub" data-i18n="motion.sub">Audio-reactive visuals and clips, made in TouchDesigner.</p>
       </div>
@@ -93,7 +94,7 @@
         <a class="cue cue--c" href="#index"><i aria-hidden="true"></i><span data-i18n="next.cue">Keep scrolling</span></a>
       </div>
       <div id="caps"></div>
-      <div class="prog" id="prog" role="group" data-i18n-attr="aria-label:prog.label" aria-label="Position in the exhibition">
+      <div class="prog" id="prog" role="group" data-i18n-attr="aria-label:prog.label" aria-label="Position among the works">
         <span class="prog__n" id="prog-n" aria-hidden="true">00</span>
         <div class="prog__dots" id="prog-dots"></div>
         <span class="prog__n prog__n--t" id="prog-t" aria-hidden="true">00</span>
