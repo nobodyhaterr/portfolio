@@ -1,7 +1,7 @@
 /* NOBODYHATERR® — the relief.
    There is no place here, only one object: a few thousand square columns floating in the void.
    Seen from the front and level, their tops ARE the artwork, sharp to the pixel. Raised, they are
-   the mark, the titles, the living motion pieces and the final model of everything.
+   the mark, the titles, the living motion pieces and the closing question.
    Between two pieces the object is a trivision billboard: it splits into upright slats that turn
    one after the other, and the next piece is printed on their back. Behind it, the same artwork,
    huge and out of focus, lights the scene.
@@ -353,31 +353,27 @@ export function createRelief(canvas, { stops, T, reduced, mobile, fine }) {
     setup(t, true); slot.t = t; slot.w = t.image.width; slot.img = t.image;
     const a = analyse(t.image); slot.inv = a.inv; slot.tint = a.tint; ambience(t.image, slot);
     gl.initTexture(t);
-    if (plate.mosaicOf) return;
-    mosaicDirty = true;
   });
-  let mosaicDirty = false;
 
   /* ---------- plates ---------- */
   const plates = stops.map((s, i) => {
     const w = s.w, p = { i, key: s.key, work: w || null, slots: [], bg: null, cur: 0, next: 0, ripple: 0, rippling: false };
     if (w) {
-      p.kind = w.motion ? MOTION : ART;
+      p.kind = w.motion && !w.d.still ? MOTION : ART;      /* a still video is shown like a poster: level, facing, sharp */
       p.slots = w.tex.map(() => ({ t: blankTex, amb: blankTex, gain: 0, w: 720, inv: 0, tint: new Color(.1, .1, .1) }));
       w.tex.forEach((u, k) => load(u, p.slots[k], p, k));
-      p.amp = w.motion ? .5 : 0; p.lit = w.motion ? .5 : 0;
+      p.amp = p.kind === MOTION ? .5 : 0; p.lit = p.kind === MOTION ? .5 : 0;
     } else {
-      p.kind = s.key === "end" ? ART : GLYPH;
+      p.kind = GLYPH;
       p.canvas = document.createElement("canvas");
       p.slots = [{ t: null, amb: blankTex, gain: 0, w: 1024, inv: 0, tint: EMBER.clone() }];
-      p.amp = s.key === "hero" ? 1 : s.key === "end" ? .5 : .62; p.lit = 1;
+      p.amp = s.key === "hero" ? 1 : .62; p.lit = 1;
     }
     return p;
   });
 
   /* what the lettering plates say; the glyph is a height map */
   function draw(p) {
-    if (p.key === "end") { drawMosaic(p); return; }
     const c = p.canvas, W = c.width, H = c.height, x = c.getContext("2d");
     x.setTransform(1, 0, 0, 1, 0, 0);
     x.fillStyle = "#000"; x.fillRect(0, 0, W, H); x.fillStyle = "#fff";
@@ -386,7 +382,7 @@ export function createRelief(canvas, { stops, T, reduced, mobile, fine }) {
       x.translate(W / 2 - 210 * k, H / 2 - h / 2); x.scale(k, k); x.fill(new Path2D(MARK), "evenodd");
       return;
     }
-    const lines = p.key === "intro" ? [T("wall.t1"), T("wall.t2")] : [T("motion.t1")];
+    const lines = p.key === "intro" ? [T("wall.t1"), T("wall.t2")] : p.key === "end" ? [T("end.t1"), T("end.t2")] : [T("motion.t1")];
     x.textBaseline = "alphabetic"; x.textAlign = "center";
     const font = (px) => { x.font = `800 ${px}px Archivo, ${UI}`; };
     font(100);
@@ -395,19 +391,6 @@ export function createRelief(canvas, { stops, T, reduced, mobile, fine }) {
     const lh = px * .92, y0 = H / 2 - lh * lines.length / 2 + px * .8;
     lines.forEach((l, i) => x.fillText(l, W / 2, y0 + i * lh));
   }
-  /* the last plate is every piece at once */
-  const tiles = plates.filter((p) => p.work).flatMap((p) => p.slots.map((slot) => ({ p, slot })));
-  function drawMosaic(p) {
-    const x = p.canvas.getContext("2d"), W = p.canvas.width, H = p.canvas.height, tw = W / p.mc, th = H / p.mr;
-    x.fillStyle = "#050505"; x.fillRect(0, 0, W, H);
-    for (let i = 0; i < p.mc * p.mr; i++) {
-      const { slot } = tiles[(i * 5) % tiles.length] || {}; const im = slot && slot.img; if (!im) continue;
-      const k = Math.min(im.width, im.height), cx = (im.width - k) / 2, cy = (im.height - k) / 2;
-      x.drawImage(im, cx, cy, k, k, (i % p.mc) * tw, Math.floor(i / p.mc) * th, tw, th);
-    }
-    ambience(p.canvas, p.slots[0]);
-  }
-  const tileAt = (p, u, v) => tiles[((Math.floor((1 - v) * p.mr) * p.mc + Math.floor(u * p.mc)) * 5) % tiles.length].p.work;
 
   let portrait = camera.aspect < 1;
   function sizePlates() {
@@ -418,11 +401,10 @@ export function createRelief(canvas, { stops, T, reduced, mobile, fine }) {
         p.h = p.work.motion ? 5.4 / r : r < .95 ? 4 : 3.6; p.w = p.h * r;
         return;
       }
-      if (p.key === "end") { p.mc = portrait ? 3 : 5; p.mr = portrait ? 5 : 3; p.w = p.mc * 1.5; p.h = p.mr * 1.5; }
-      else { p.w = portrait ? 5.4 : 10.4; p.h = portrait ? (p.key === "hero" ? 7 : 3.9) : 5.8; }
+      p.w = portrait ? 5.4 : 10.4; p.h = portrait ? (p.key === "hero" ? 7 : 3.9) : 5.8;
       p.canvas.width = 1024; p.canvas.height = Math.round(1024 * p.h / p.w);
       if (p.slots[0].t) p.slots[0].t.dispose();
-      p.slots[0].t = setup(new CanvasTexture(p.canvas), p.key === "end");
+      p.slots[0].t = setup(new CanvasTexture(p.canvas), false);
       draw(p);
     });
   }
@@ -487,14 +469,14 @@ export function createRelief(canvas, { stops, T, reduced, mobile, fine }) {
     plates.forEach((p) => {
       const c = p.cam = { t: new Vector3(), d: 10, th: 0, ph: 0 };
       if (p.key === "hero") { c.th = 44 * RAD; c.ph = -26 * RAD; c.d = portrait ? fit(4.9, 4.6, .62, .98) : fit(4.6, 4.2, .74, .7); c.t.set(portrait ? -.15 : -.1, portrait ? -.95 : -.62, .3); }
-      else if (p.key === "end") { c.th = 50 * RAD; c.ph = 28 * RAD; c.d = fit(p.w, p.h, .62, portrait ? .8 : .58); c.t.set(0, -.45, 0); }
-      else if (!p.work) { c.th = 36 * RAD; c.ph = -13 * RAD; c.d = fit(p.w * .86, p.h * .6, .9, portrait ? .98 : .82); c.t.set(0, portrait ? -.6 : -.55, 0); }
-      else { const lift = portrait ? .18 : .1; c.d = fit(p.w, p.h, portrait ? .5 : .62, portrait ? .82 : .66); c.t.set(0, -p.h * lift * (portrait ? 1 : .55), 0); if (p.kind === MOTION) { c.th = 27 * RAD; c.ph = 17 * RAD; c.d *= portrait ? 1.04 : 1.14; } }
+      else if (!p.work) { const end = p.key === "end"; c.th = 36 * RAD; c.ph = -13 * RAD; c.d = fit(p.w * .86, p.h * .6, .9, portrait ? .98 : .82) * (end ? 1.22 : 1); c.t.set(0, end ? (portrait ? -1.1 : -1.5) : portrait ? -.6 : -.55, 0); }     /* the question leaves room for its button */
+      else { const wide = !portrait && p.kind === ART && p.w > p.h * 1.5;                 /* a wide screen sits higher, clear of its caption */
+        const lift = portrait ? .18 : .1; c.d = fit(p.w, p.h, portrait || wide ? .5 : .62, portrait ? .82 : .66); c.t.set(0, -p.h * (wide ? .17 : lift * (portrait ? 1 : .55)), 0); if (p.kind === MOTION) { c.th = 27 * RAD; c.ph = 17 * RAD; c.d *= portrait ? 1.04 : 1.14; } }
     });
   }
   const tgt = new Vector3(), dir = new Vector3(), up = new Vector3(), right = new Vector3(), F = new Vector3(), v3 = new Vector3();
   const m2 = new Vector2(), cursor = { p: new Vector2(9, 9), i: 0, on: false };
-  let time = 0, rise = 0, live = 0, busy = 0, view = { a: 0, b: 1, e: 0 }, shockAge = 9;
+  let time = 0, rise = 0, busy = 0, view = { a: 0, b: 1, e: 0 }, shockAge = 9;
 
   function cast(cx, cy) {
     camera.updateMatrixWorld();
@@ -546,7 +528,6 @@ export function createRelief(canvas, { stops, T, reduced, mobile, fine }) {
       const t0 = performance.now();
       time += dt; view = v;
       const A = plates[v.a], B = plates[v.b], e = v.e;
-      if (mosaicDirty && (A.key === "end" || B.key === "end" || time - live > 1)) { live = time; mosaicDirty = false; redraw("end"); }
       if (segA !== v.a || segB !== v.b) {
         segA = v.a; segB = v.b;
         mesh.geometry.setAttribute("iA", seats[v.a]); mesh.geometry.setAttribute("iB", seats[v.b]);
@@ -611,14 +592,14 @@ export function createRelief(canvas, { stops, T, reduced, mobile, fine }) {
       }
     },
     /* does anything move on its own right now? */
-    get calm() { const p = front(); return busy < .01 && shockAge > 3 && !p.rippling && p.kind === ART && p.key !== "end" && cursor.i < .01; },
+    get calm() { const p = front(); return busy < .01 && shockAge > 3 && !p.rippling && p.kind === ART && cursor.i < .01; },
     /* what is under a point of the screen */
     hit(cx, cy) {
       if (busy > .3) return null;
       const h = cast(cx, cy), p = front(); if (!h) return null;
       const u = h.x / p.w + .5, v = h.y / p.h + .5;
       if (u < 0 || v < 0 || u > 1 || v > 1) return null;
-      return { key: p.key, x: h.x, y: h.y, work: p.work || (p.key === "end" ? tileAt(p, u, v) : null) };
+      return { key: p.key, x: h.x, y: h.y, work: p.work };
     },
     point(on) { cursor.on = on; },
     shock(h) { if (reduced) return; shockAge = 0; U.uShock.value.set(h.x, h.y, 0, 0); },

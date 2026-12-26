@@ -40,9 +40,7 @@ a svg { width: 1.0625rem; height: 1.0625rem; }
 </main>
 <script>
 (function () {
-  var l = null;
-  try { l = localStorage.getItem("lang"); } catch (e) {}
-  if (l === "fr" || (!l && /^fr/i.test(navigator.language))) {
+  if (/^fr/i.test(navigator.language)) {
     document.documentElement.lang = "fr";
     document.getElementById("k").textContent = "Pixel perdu";
     document.getElementById("msg").textContent = "Cette pièce n’a jamais pris forme.";

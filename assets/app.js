@@ -16,9 +16,8 @@ const FINE = matchMedia("(hover: hover) and (pointer: fine)");
 const root = document.documentElement;
 
 /* ================================================================== i18n */
-let LANG = "en";
-try { LANG = localStorage.getItem("lang"); } catch (e) {}
-if (LANG !== "fr" && LANG !== "en") LANG = (navigator.language || "").toLowerCase().startsWith("fr") ? "fr" : "en";
+/* the language of the browser: French browsers read French, everyone else English */
+const LANG = (navigator.language || "").toLowerCase().startsWith("fr") ? "fr" : "en";
 const T = (k) => ((STR[LANG] && STR[LANG][k]) || STR.en[k] || k)
   .replace("{g}", String(graphics.length)).replace("{m}", String(motion.length));
 const loc = (o) => (o ? o[LANG] || o.en : "");
@@ -206,11 +205,12 @@ canvas.addEventListener("pointerup", (e) => {
   if (!gl || !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return;
   const hit = pick(e);
   if (!hit) return;
-  if (hit.key === "end" && hit.work) go(hit.work.stop);          /* the last plate shows every piece: turn to the one you picked */
+  if (hit.key === "end") toContact();                           /* the closing question leads to the form */
   else if (hit.work) openWork(hit.work, true);
   else gl.shock(hit);
 });
 
+const toContact = () => $("#contact").scrollIntoView({ behavior: RM.matches ? "auto" : "smooth" });
 function go(i) {
   if (state.jump) { state.queue = i; return; }
   const from = Math.round(state.s), top = i * state.vh;
@@ -504,16 +504,13 @@ io2 = new IntersectionObserver((es) => {
 secs.forEach((s) => io2.observe(s));
 
 /* ================================================================ lang */
-function setLang(l) {
-  LANG = l; try { localStorage.setItem("lang", l); } catch (e) {}
-  root.lang = l;
-  $$("[data-lang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === l)));
+function applyLang() {
+  root.lang = LANG;
   applyI18n(); renderCaps(); renderIndex(); renderStatement(); renderAcc(); statementScroll();
-  $$("button", dots).forEach((b) => { const s = stops[+b.dataset.go]; b.setAttribute("aria-label", s.w ? s.w.d.title : T(s.key === "intro" ? "wall.title" : s.key === "motion" ? "motion.title" : "next.cue")); });
+  $$("button", dots).forEach((b) => { const s = stops[+b.dataset.go]; b.setAttribute("aria-label", s.w ? s.w.d.title : T(s.key === "intro" ? "wall.title" : s.key === "motion" ? "motion.title" : "contact.kicker")); });
   if (gl) gl.redraw();
   if (state.sheet && cur) { const i = slideI; buildSheet(cur); setSlide(i); }
 }
-$$("[data-lang]").forEach((b) => b.addEventListener("click", () => setLang(b.dataset.lang)));
 
 /* ============================================================== resize */
 addEventListener("resize", () => { if (gl) gl.resize(); });
@@ -528,7 +525,7 @@ function fitWord() {
 addEventListener("resize", fitWord);
 
 /* ================================================================ boot */
-setLang(LANG);
+applyLang();
 readScroll(); state.s = state.sT;
 route();
 const fontsReady = document.fonts ? document.fonts.load('800 100px "Archivo"').catch(() => {}) : Promise.resolve();

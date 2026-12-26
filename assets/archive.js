@@ -20,9 +20,7 @@
   const all = (s, r = document) => Array.from(r.querySelectorAll(s));
   const RM = matchMedia("(prefers-reduced-motion: reduce)");
 
-  let LANG = "en";
-  try { LANG = localStorage.getItem("lang"); } catch (e) {}
-  if (LANG !== "fr" && LANG !== "en") LANG = (navigator.language || "").toLowerCase().startsWith("fr") ? "fr" : "en";
+  const LANG = (navigator.language || "").toLowerCase().startsWith("fr") ? "fr" : "en";
   const T = {
     en: { back: "Back", title: "Everything, loose", close: "Close", watch: "Watch on YouTube", count: (n) => `Loose · ${n} pieces`, doc: "Loose" },
     fr: { back: "Retour", title: "Tout, en vrac", close: "Fermer", watch: "Voir sur YouTube", count: (n) => `En vrac · ${n} pièces`, doc: "En vrac" }

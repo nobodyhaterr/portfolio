@@ -3,7 +3,8 @@
      wall: true  -> a stop in the 3D relief, in this order
      index: true -> listed in the Index section
      (both false: kept here, shown nowhere)
-   Videos: YouTube ids in `yt`, thumbnails in /assets as yt-ID.webp. */
+   Videos: YouTube ids in `yt`, thumbnails in /assets as yt-ID.webp.
+     still: true -> shown in 3D like a poster, level and not moving */
 window.SITE = {
   "email": "contact@nobodyhaterr.dev",
   "instagram": "https://instagram.com/nobodyhaterr",
@@ -463,6 +464,7 @@ window.SITE = {
     },
     {
       "title": "Concept clip ange133_",
+      "still": true,
       "year": "2026",
       "cat": {
         "en": "Motion / Clip",
@@ -519,6 +521,8 @@ window.STR = {
     "motion.t1": "Motion",
     "motion.t2": "TouchDesigner",
     "next.cue": "Keep scrolling",
+    "end.t1": "Got a",
+    "end.t2": "project?",
     "cap.view": "View project",
     "cap.watch": "Watch",
     "cap.hint": "Click the work to open it",
@@ -612,6 +616,8 @@ window.STR = {
     "motion.t1": "Motion",
     "motion.t2": "TouchDesigner",
     "next.cue": "Continue de défiler",
+    "end.t1": "Un projet",
+    "end.t2": "en tête ?",
     "cap.view": "Voir le projet",
     "cap.watch": "Regarder",
     "cap.hint": "Clique sur l’œuvre pour l’ouvrir",
