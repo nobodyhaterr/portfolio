@@ -104,6 +104,16 @@ main:focus { outline: none; }
 }
 .nav a:hover { color: var(--ink); }
 .nav a[aria-current="true"] { color: var(--ink); background: rgb(255 255 255 / .08); }
+.nav a.nav__mark { display: none; }
+/* computers: the mark sits in the middle of the menu, two links on each side */
+@media (min-width: 901px) {
+  .brand { display: none; }
+  .nav { grid-column: 2; display: grid; grid-auto-flow: column; grid-auto-columns: 6.75rem; justify-items: center; align-items: center; }
+  .nav a[href="#index"] { display: none; }
+  .nav a.nav__mark { display: grid; width: 3.25rem; justify-self: center; padding: 0; }
+  .nav__mark .brand__mark { width: 1.3rem; transition: transform .45s var(--ease); }
+  .nav__mark:hover .brand__mark { transform: scale(1.12); }
+}
 
 /* ---------- stage ---------- */
 .stage { position: relative; z-index: 2; pointer-events: none; }

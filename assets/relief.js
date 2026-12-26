@@ -23,7 +23,7 @@ const FOV = 32;
 const SLATS = 14;                         /* blades of the billboard */
 const STRAYS = 260;                       /* cubes that never settle */
 const EMBER = new Color(0xff6a3d);
-const ART = 0, MOTION = 1, GLYPH = 2;
+const ART = 0, RAISED = .75, MOTION = 1, GLYPH = 2;   /* RAISED: a still picture, part of which stands up and trembles */
 
 const MARK = "M0 0H278V70A72 72 0 0 0 350 142H420V420H208A72 72 0 0 0 136 492V562H0V425H68.5A73.5 73.5 0 0 0 68.5 278H0Z M136 136H210A74 74 0 0 1 284 210V283H210A74 74 0 0 1 136 209Z";
 const UI = "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Helvetica, Arial, sans-serif";
@@ -31,6 +31,7 @@ const UI = "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Helvetica, Arial, s
 /* ================================================================ shaders */
 const COMMON = `
   uniform sampler2D uA, uB, uA2, uB2;
+  uniform sampler2D uMA, uMB;     /* what stands up on a raised picture */
   uniform vec4 uGA, uGB;          /* plate: width, height, columns, rows */
   uniform vec4 uPA, uPB;          /* kind, inverted, mip of one cell, relief amplitude */
   uniform vec2 uRA, uRB;          /* variation ripple: radius, 0..1 strength */
@@ -75,6 +76,13 @@ const VS = `
       return mix(sea, .92 + .08 * noise(q * 1.5 - uTime * .25), smoothstep(.3, .7, c.r) * uRise * (b ? uUp.y : uUp.x));
     }
     float l = pow(dot(c, vec3(.2126, .7152, .0722)), .45);
+    if (P.x > .6 && P.x < .9) {                       /* raised: only what the mask marks, trembling like the particles */
+      float m = b ? textureLod(uMB, uv, 0.).r : textureLod(uMA, uv, 0.).r;
+      float beat = pow(.5 + .5 * sin(uTime * 4.4), 3.);
+      float band = noise(vec2(floor(uv.x * 24.) * 1.7, uTime * 2.6));
+      float calm = 1. - .65 * smoothstep(.65, .9, m);   /* the figure trembles less than its halo, so it stays readable */
+      return m * (.56 + calm * (.26 * l + .24 * band + .3 * beat * noise(uv * 9. + uTime) + .1 * r - .3));
+    }
     if (P.y > .5) l = 1. - l;
     l = smoothstep(.08, .95, l);
     if (P.x > .5) {                                   /* motion: a signal runs through it */
@@ -123,8 +131,10 @@ const VS = `
     bump *= 1. - moving;
     h += bump;
     float pushed = smoothstep(.01, .16, bump);                       /* a pushed pixel catches the light even on a level plate */
+    bool raised = P.x > .6 && P.x < .9;
+    if (raised) lit *= .8 * smoothstep(.015, .07, h);                /* what stays flat stays the true picture */
     float litL = max(lit, pushed);
-    float roots = .1 + (.12 + .75 * iR.y * iR.y * iR.y) * lit;
+    float roots = raised ? .1 : .1 + (.12 + .75 * iR.y * iR.y * iR.y) * lit;
 
     /* the column */
     float side = min(cell.x, cell.y);
@@ -233,7 +243,8 @@ const FS = `
     /* a hairline of light on the edges of the raised tops */
     float ed = max(abs(vQ.x), abs(vQ.y));
     if (top) o += (o * .5 + .006) * smoothstep(.4, .5, ed) * lit;
-    if (vK.y > .5 && vK.y < 1.5) o *= 1.25;             /* screens emit */
+    if (vK.y > .9 && vK.y < 1.5) o *= 1.25;             /* screens emit */
+    else if (vK.y > .6 && vK.y < .9) o *= 1. + .2 * lit;
     if (top) o = o * mix(.1, 1., vTurn.x) + (o * .7 + .025) * vTurn.y;
     o *= uDim;
     gl_FragColor = vec4(o, 1.);
@@ -359,10 +370,11 @@ export function createRelief(canvas, { stops, T, reduced, mobile, fine }) {
   const plates = stops.map((s, i) => {
     const w = s.w, p = { i, key: s.key, work: w || null, slots: [], bg: null, cur: 0, next: 0, ripple: 0, rippling: false };
     if (w) {
-      p.kind = w.motion && !w.d.still ? MOTION : ART;      /* a still video is shown like a poster: level, facing, sharp */
+      p.kind = w.d.raise ? RAISED : w.motion ? MOTION : ART;
+      if (w.d.raise) loader.load(`assets/${w.d.raise}`, (t) => { p.mask = setup(t, false); gl.initTexture(t); });
       p.slots = w.tex.map(() => ({ t: blankTex, amb: blankTex, gain: 0, w: 720, inv: 0, tint: new Color(.1, .1, .1) }));
       w.tex.forEach((u, k) => load(u, p.slots[k], p, k));
-      p.amp = p.kind === MOTION ? .5 : 0; p.lit = p.kind === MOTION ? .5 : 0;
+      p.amp = p.lit = p.kind === ART ? 0 : .5;
     } else {
       p.kind = GLYPH;
       p.canvas = document.createElement("canvas");
@@ -412,7 +424,7 @@ export function createRelief(canvas, { stops, T, reduced, mobile, fine }) {
 
   /* ---------- the columns ---------- */
   const U = {
-    uA: { value: blankTex }, uB: { value: blankTex }, uA2: { value: blankTex }, uB2: { value: blankTex },
+    uA: { value: blankTex }, uB: { value: blankTex }, uA2: { value: blankTex }, uB2: { value: blankTex }, uMA: { value: blankTex }, uMB: { value: blankTex },
     uGA: { value: new Vector4(1, 1, 1, 1) }, uGB: { value: new Vector4(1, 1, 1, 1) },
     uPA: { value: new Vector4() }, uPB: { value: new Vector4() }, uRA: { value: new Vector2() }, uRB: { value: new Vector2() },
     uLit: { value: new Vector2() }, uTime: { value: 0 }, uE: { value: 0 }, uMode: { value: 0 }, uQ: { value: 0 }, uDir: { value: 1 }, uStray: { value: 1 }, uUp: { value: new Vector2(1, 1) }, uInk: { value: new Vector2(1, 1) }, uDim: { value: 1 }, uRise: { value: 0 },
@@ -470,8 +482,9 @@ export function createRelief(canvas, { stops, T, reduced, mobile, fine }) {
       const c = p.cam = { t: new Vector3(), d: 10, th: 0, ph: 0 };
       if (p.key === "hero") { c.th = 44 * RAD; c.ph = -26 * RAD; c.d = portrait ? fit(4.9, 4.6, .62, .98) : fit(4.6, 4.2, .74, .7); c.t.set(portrait ? -.15 : -.1, portrait ? -.95 : -.62, .3); }
       else if (!p.work) { const end = p.key === "end"; c.th = 36 * RAD; c.ph = -13 * RAD; c.d = fit(p.w * .86, p.h * .6, .9, portrait ? .98 : .82) * (end ? 1.22 : 1); c.t.set(0, end ? (portrait ? -1.1 : -1.5) : portrait ? -.6 : -.55, 0); }     /* the question leaves room for its button */
-      else { const wide = !portrait && p.kind === ART && p.w > p.h * 1.5;                 /* a wide screen sits higher, clear of its caption */
-        const lift = portrait ? .18 : .1; c.d = fit(p.w, p.h, portrait || wide ? .5 : .62, portrait ? .82 : .66); c.t.set(0, -p.h * (wide ? .17 : lift * (portrait ? 1 : .55)), 0); if (p.kind === MOTION) { c.th = 27 * RAD; c.ph = 17 * RAD; c.d *= portrait ? 1.04 : 1.14; } }
+      else { const wide = !portrait && p.kind !== MOTION && p.w > p.h * 1.5;                 /* a wide screen sits higher, clear of its caption */
+        const lift = portrait ? .18 : .1; c.d = fit(p.w, p.h, portrait || wide ? .5 : .62, portrait ? .82 : .66); c.t.set(0, -p.h * (wide ? .17 : lift * (portrait ? 1 : .55)), 0); if (p.kind === MOTION) { c.th = 27 * RAD; c.ph = 17 * RAD; c.d *= portrait ? 1.04 : 1.14; }
+        if (p.kind === RAISED) { c.th = 25 * RAD; c.ph = 9 * RAD; c.d *= 1.05; c.still = true; } }     /* tilted to show the relief, without swaying */
     });
   }
   const tgt = new Vector3(), dir = new Vector3(), up = new Vector3(), right = new Vector3(), F = new Vector3(), v3 = new Vector3();
@@ -502,7 +515,7 @@ export function createRelief(canvas, { stops, T, reduced, mobile, fine }) {
   }
   function bind(p, side, k) {                     /* k: how much of its relief is up */
     const s = p.slots[p.cur], s2 = p.slots[(p.cur + 1) % p.slots.length];
-    U["u" + side].value = s.t; U["u" + side + "2"].value = s2.t;
+    U["u" + side].value = s.t; U["u" + side + "2"].value = s2.t; U["uM" + side].value = p.mask || blankTex;
     U["uG" + side].value.set(p.w, p.h, p.cols, p.rows);
     U["uP" + side].value.set(p.kind, s.inv, Math.log2(Math.max(1, s.w / p.cols)), p.amp * k);
     U["uR" + side].value.set(p.rippling ? p.ripple * (Math.hypot(p.w, p.h) / 2 + .6) - .2 : 0, p.rippling ? Math.sin(Math.min(1, p.ripple * 1.15) * Math.PI) + .001 : 0);
@@ -559,7 +572,7 @@ export function createRelief(canvas, { stops, T, reduced, mobile, fine }) {
       /* camera: an orbit around the plate; while the slats turn it steps aside a little, to see their edges */
       const ca = A.cam, cb = B.cam, q = smooth(.12, .88, e);
       const idle = reduced ? 0 : 1;
-      const sway = (c) => c.th > .1 ? Math.sin(time * .22) * .09 * idle : 0;
+      const sway = (c) => c.th > .1 && !c.still ? Math.sin(time * .22) * .09 * idle : 0;
       const th = mix(ca.th, cb.th, q), ph = mix(ca.ph + sway(ca), cb.ph + sway(cb), q);
       tgt.lerpVectors(ca.t, cb.t, q);
       F.set(-Math.sin(ph), Math.cos(ph), 0);

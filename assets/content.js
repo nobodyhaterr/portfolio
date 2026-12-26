@@ -4,7 +4,7 @@
      index: true -> listed in the Index section
      (both false: kept here, shown nowhere)
    Videos: YouTube ids in `yt`, thumbnails in /assets as yt-ID.webp.
-     still: true -> shown in 3D like a poster, level and not moving */
+     raise: "file in /assets" -> a grey mask: in 3D, only what is light in it stands up and trembles */
 window.SITE = {
   "email": "contact@nobodyhaterr.dev",
   "instagram": "https://instagram.com/nobodyhaterr",
@@ -464,7 +464,7 @@ window.SITE = {
     },
     {
       "title": "Concept clip ange133_",
-      "still": true,
+      "raise": "yt-YusqInEENJc-mask.webp",
       "year": "2026",
       "cat": {
         "en": "Motion / Clip",
