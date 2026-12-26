@@ -1,6 +1,6 @@
 /* ==========================================================================
-   NOBODYHATERR® — the exhibition
-   A dark gallery, one wall, one accent. Everything else is the work.
+   NOBODYHATERR® — the relief
+   A void, a few thousand pixels, one accent. Everything else is the work.
    ========================================================================== */
 
 @font-face {
@@ -14,7 +14,7 @@
 :root {
   color-scheme: dark;
   /* palette */
-  --void: #09090a;          /* the room */
+  --void: #09090a;          /* the void */
   --panel: #141416;         /* raised surfaces */
   --panel-2: #1c1c1f;
   --ink: #f5f5f7;           /* text, 18.9:1 on void */
@@ -91,6 +91,8 @@ main:focus { outline: none; }
   border-bottom: 1px solid var(--line);
 }
 .bar.is-solid::before { opacity: 1; }
+/* a breath of shade so the menu stays readable while pixels fly behind it */
+.bar::after { content: ""; position: absolute; inset: 0 0 -60%; z-index: -2; pointer-events: none; background: linear-gradient(rgb(9 9 10 / .78), rgb(9 9 10 / .4) 50%, transparent); }
 .is-loading .bar { opacity: 0; transform: translateY(-12px); }
 .brand { justify-self: start; display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; }
 .brand__mark { width: 1.1rem; color: var(--ink); }
@@ -102,9 +104,16 @@ main:focus { outline: none; }
 }
 .nav a:hover { color: var(--ink); }
 .nav a[aria-current="true"] { color: var(--ink); background: rgb(255 255 255 / .08); }
-.lang { justify-self: end; display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgb(255 255 255 / .06); }
-.lang button { min-width: 2.5rem; min-height: 2.25rem; border-radius: 999px; font: 600 .6875rem/1 var(--ui); letter-spacing: .1em; color: var(--ink-3); transition: color .2s, background-color .2s; }
-.lang button[aria-pressed="true"] { color: var(--void); background: var(--ink); }
+.nav a.nav__mark { display: none; }
+/* computers: the mark sits in the middle of the menu, two links on each side */
+@media (min-width: 901px) {
+  .brand { display: none; }
+  .nav { grid-column: 2; display: grid; grid-auto-flow: column; grid-auto-columns: 6.75rem; justify-items: center; align-items: center; }
+  .nav a[href="#index"] { display: none; }
+  .nav a.nav__mark { display: grid; width: 3.25rem; justify-self: center; padding: 0; }
+  .nav__mark .brand__mark { width: 1.3rem; transition: transform .45s var(--ease); }
+  .nav__mark:hover .brand__mark { transform: scale(1.12); }
+}
 
 /* ---------- stage ---------- */
 .stage { position: relative; z-index: 2; pointer-events: none; }
@@ -122,11 +131,11 @@ main:focus { outline: none; }
 @keyframes wheel { 0% { opacity: 0; transform: translateY(-3px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(10px); } }
 .panel--side { left: var(--gut); bottom: clamp(1.75rem, 6vh, 3.5rem); display: grid; gap: 1rem; max-width: min(28rem, 80vw); }
 
-.panel--next { left: 50%; bottom: clamp(2rem, 7vh, 4rem); translate: -50% 0; }
+.panel--next { left: 50%; bottom: clamp(2rem, 7vh, 4rem); translate: -50% 0; display: grid; justify-items: center; gap: 1.25rem; white-space: nowrap; }
 .cue--c { flex-direction: column; gap: .75rem; font: 600 .6875rem/1 var(--ui); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); }
 .cue--c i { width: 1.625rem; height: 2.625rem; }
 .cap { left: var(--gut); bottom: clamp(1.75rem, 6vh, 3.5rem); display: grid; gap: .5rem; max-width: min(26rem, 80vw); }
-.cap__n { font: 600 .75rem/1 var(--ui); letter-spacing: .14em; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.cap__n { font: 600 .75rem/1 var(--ui); letter-spacing: .14em; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .cap__n b { color: var(--ember); font-weight: 600; }
 .cap__t { font: 650 clamp(1.75rem, 1rem + 2vw, 2.75rem)/1 var(--display); letter-spacing: -.03em; text-wrap: balance; }
 .cap__m { color: var(--ink-2); font-size: .9375rem; }
