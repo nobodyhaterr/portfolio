@@ -128,7 +128,7 @@ main:focus { outline: none; }
 .cue--c { flex-direction: column; gap: .75rem; font: 600 .6875rem/1 var(--ui); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); }
 .cue--c i { width: 1.625rem; height: 2.625rem; }
 .cap { left: var(--gut); bottom: clamp(1.75rem, 6vh, 3.5rem); display: grid; gap: .5rem; max-width: min(26rem, 80vw); }
-.cap__n { font: 600 .75rem/1 var(--ui); letter-spacing: .14em; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.cap__n { font: 600 .75rem/1 var(--ui); letter-spacing: .14em; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .cap__n b { color: var(--ember); font-weight: 600; }
 .cap__t { font: 650 clamp(1.75rem, 1rem + 2vw, 2.75rem)/1 var(--display); letter-spacing: -.03em; text-wrap: balance; }
 .cap__m { color: var(--ink-2); font-size: .9375rem; }

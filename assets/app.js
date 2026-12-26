@@ -51,7 +51,7 @@ const stopOf = (key) => stops.findIndex((s) => s.key === key);
 
 /* ================================================================== DOM */
 const track = $("#track"), hud = $("#hud"), canvas = $("#gl"), bar = $("#bar");
-const STEP = 1.8;                         /* viewports of scroll from one piece to the next */
+const STEP = 1.4;                         /* viewports of scroll from one piece to the next */
 const TAIL = 1.55;                        /* scroll left after the last stop, before the index arrives */
 const SPAN = (N - 1) * STEP + TAIL;       /* the whole track, in viewports */
 track.style.setProperty("--n", SPAN);
@@ -102,7 +102,7 @@ setTimeout(reveal, 1200);                 /* a deep link or a scrolled reload ma
 if (!gl) reveal();
 
 /* ================================================================= frame */
-const FLIGHT = 2.6;                        /* seconds, when a link or a key takes you there */
+const FLIGHT = 1.9;                        /* seconds, when a link or a key takes you there */
 const plateau = (f) => smooth(.1, .9, f);
 let last = performance.now();
 function frame(now) {
@@ -206,7 +206,7 @@ canvas.addEventListener("pointerup", (e) => {
   if (!gl || !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return;
   const hit = pick(e);
   if (!hit) return;
-  if (hit.key === "end" && hit.work) go(hit.work.stop);          /* the last plate shows every piece: fly to the one you picked */
+  if (hit.key === "end" && hit.work) go(hit.work.stop);          /* the last plate shows every piece: turn to the one you picked */
   else if (hit.work) openWork(hit.work, true);
   else gl.shock(hit);
 });
