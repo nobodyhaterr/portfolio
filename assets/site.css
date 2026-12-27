@@ -256,7 +256,7 @@ main:focus { outline: none; }
 .acc details:last-child { background: linear-gradient(var(--line) 0 0) 0 0 / var(--lw, 100%) 1px no-repeat, linear-gradient(var(--line) 0 0) 0 100% / var(--lw, 100%) 1px no-repeat; }
 /* the open discipline gets an ember line over its grey one */
 .acc details::before { content: ""; position: absolute; left: 0; top: 0; width: 100%; height: 1px; background: var(--ember); transform: scaleX(0); transform-origin: 0 50%; transition: transform .7s var(--ease); pointer-events: none; }
-.acc details[open]::before { transform: scaleX(1); }
+.acc details.is-open::before { transform: scaleX(1); }
 .acc summary {
   display: grid; grid-template-columns: 3rem 1fr 1.25rem; align-items: center; min-height: 4.25rem; cursor: pointer; list-style: none;
   font: 600 clamp(1.125rem, 1rem + .5vw, 1.375rem)/1.2 var(--display); letter-spacing: -.02em;
@@ -267,25 +267,22 @@ main:focus { outline: none; }
 .acc__t > span { display: block; }
 /* choosing a discipline: the title leans in, the number lights up */
 .acc summary { transition: color .3s ease; }
-.acc details:not([open]) summary { color: var(--ink-2); }
-.acc summary:hover, .acc details[open] summary { color: var(--ink); }
+.acc details:not(.is-open) summary { color: var(--ink-2); }
+.acc summary:hover, .acc details.is-open summary { color: var(--ink); }
 .acc__t, .acc__n { transition: transform .5s var(--ease), color .3s ease; }
-.acc summary:hover .acc__t, .acc details[open] .acc__t { transform: translateX(.5rem); }
-.acc details[open] .acc__n { color: var(--ember); }
+.acc summary:hover .acc__t, .acc details.is-open .acc__t { transform: translateX(.5rem); }
+.acc details.is-open .acc__n { color: var(--ember); }
 .acc summary:hover::after { transform: rotate(90deg); }
 .acc summary::after {
   content: ""; width: .875rem; height: .875rem; justify-self: end;
   background: linear-gradient(currentColor 0 0) center / 100% 1.5px no-repeat, linear-gradient(currentColor 0 0) center / 1.5px 100% no-repeat;
   transition: transform .5s var(--ease);
 }
-.acc details[open] summary::after { transform: rotate(135deg); color: var(--ember); }
+.acc details.is-open summary::after { transform: rotate(135deg); color: var(--ember); }
 .acc details p { padding: 0 0 1.75rem 3rem; max-width: 56ch; color: var(--ink-2); font-size: 1rem; line-height: 1.6; }
 /* the text rises into place as the row opens, and sinks back as it closes */
 .acc details > p { transition: opacity .5s var(--ease) .08s, translate .7s var(--ease) .08s, filter .6s var(--ease) .08s; }
-.acc details:not([open]) > p { opacity: 0; translate: 0 -.5rem; filter: blur(4px); transition-delay: 0s; transition-duration: .3s; }
-:root { interpolate-size: allow-keywords; }
-.acc details::details-content { block-size: 0; overflow: clip; transition: block-size .5s var(--ease), content-visibility .5s allow-discrete; }
-.acc details[open]::details-content { block-size: auto; }
+.acc details:not(.is-open) > p { opacity: 0; translate: 0 -.5rem; filter: blur(4px); transition-delay: 0s; transition-duration: .35s; }
 
 /* contact */
 .contact { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 4rem clamp(2rem, 6vw, 7rem); padding-bottom: var(--sec); align-items: start; }
@@ -430,7 +427,7 @@ html:not(.js) .panel--hero { opacity: 1; visibility: visible; }
   .js .rv { opacity: 1; transform: none; transition: none; }
   .acc details, .acc details *, .acc details::before, .acc summary::after { --lw: 100%; transition: none !important; }
   .js .acc details:not(.in) *, .js .acc details:not(.in) > summary::after { opacity: 1; translate: none; scale: none; }
-  .acc details:not([open]) > p { filter: none; translate: none; }
+  .acc details:not(.is-open) > p { filter: none; translate: none; }
   .sheet.enter .sh, .sheet.enter .sheet__bg, .sheet.leave .sh, .sheet.leave .sheet__bg { animation-duration: .01s; }
 }
 @media (prefers-reduced-transparency: reduce) {
