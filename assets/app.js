@@ -330,15 +330,31 @@ addEventListener("scroll", statementScroll, { passive: true });
 /* ================================================================ about */
 function renderAcc() {
   const seen = $$("#acc details.in").length;
-  $("#acc").innerHTML = [0, 1, 2, 3, 4, 5].map((i) => `<details name="disc"${i === 0 ? " open" : ""}${i < seen ? ' class="in"' : ""}><summary><span class="acc__n">${pad(i + 1)}</span><span class="acc__t"><span>${esc(T(`d${i}.t`))}</span></span></summary><p>${esc(T(`d${i}.p`))}</p></details>`).join("");
+  $("#acc").innerHTML = [0, 1, 2, 3, 4, 5].map((i) => `<details${i === 0 ? " open" : ""} class="${[i === 0 && "is-open", i < seen && "in"].filter(Boolean).join(" ")}"><summary><span class="acc__n">${pad(i + 1)}</span><span class="acc__t"><span>${esc(T(`d${i}.t`))}</span></span></summary><p>${esc(T(`d${i}.p`))}</p></details>`).join("");
   $$("#acc details:not(.in)").forEach((d) => accIO.observe(d));
 }
 
-/* one discipline open at a time (also where <details name> isn't supported) */
-$("#acc").addEventListener("toggle", (e) => {
-  if (!e.target.open) return;
-  $$("#acc details[open]").forEach((d) => { if (d !== e.target) d.open = false; });
-}, true);
+/* one discipline open at a time: the open one slides shut while the chosen one slides open */
+function accSlide(d, open) {
+  const from = d.offsetHeight;                 /* mid-slide, this is the animated height */
+  if (d._a) { d._a.onfinish = null; d._a.cancel(); d._a = null; }
+  d.classList.toggle("is-open", open);
+  const sum = d.querySelector("summary");
+  if (open) d.open = true;
+  const to = open ? d.offsetHeight : sum.offsetHeight;
+  if (RM.matches || from === to) { if (!open) d.open = false; return; }
+  d.style.overflow = "clip";
+  const a = d.animate({ height: [`${from}px`, `${to}px`] }, { duration: open ? 700 : 560, easing: "cubic-bezier(.22, 1, .36, 1)" });
+  d._a = a;
+  a.onfinish = () => { d._a = null; d.style.overflow = ""; if (!open) d.open = false; };
+}
+$("#acc").addEventListener("click", (e) => {
+  const sum = e.target.closest("summary"); if (!sum) return;
+  e.preventDefault();
+  const d = sum.parentElement, open = !d.classList.contains("is-open");
+  if (open) $$("#acc details.is-open").forEach((o) => { if (o !== d) accSlide(o, false); });
+  accSlide(d, open);
+});
 
 /* ================================================================ sheet */
 const sheet = $("#sheet"), sin = $("#sheet-in");
