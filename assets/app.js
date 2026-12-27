@@ -329,7 +329,9 @@ addEventListener("scroll", statementScroll, { passive: true });
 
 /* ================================================================ about */
 function renderAcc() {
-  $("#acc").innerHTML = [0, 1, 2, 3, 4, 5].map((i) => `<details name="disc"${i === 0 ? " open" : ""}><summary><span>${pad(i + 1)}</span>${esc(T(`d${i}.t`))}</summary><p>${esc(T(`d${i}.p`))}</p></details>`).join("");
+  const seen = $$("#acc details.in").length;
+  $("#acc").innerHTML = [0, 1, 2, 3, 4, 5].map((i) => `<details name="disc"${i === 0 ? " open" : ""}${i < seen ? ' class="in"' : ""}><summary><span class="acc__n">${pad(i + 1)}</span><span class="acc__t"><span>${esc(T(`d${i}.t`))}</span></span></summary><p>${esc(T(`d${i}.p`))}</p></details>`).join("");
+  $$("#acc details:not(.in)").forEach((d) => accIO.observe(d));
 }
 
 /* one discipline open at a time (also where <details name> isn't supported) */
@@ -497,6 +499,15 @@ addEventListener("popstate", route);
 /* =============================================================== reveal */
 const rvIO = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); rvIO.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px" });
 $$(".rv").forEach((el) => rvIO.observe(el));
+/* disciplines: each row draws its line, then its number and title rise, one after another */
+const accIO = new IntersectionObserver((es) => {
+  es.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top).forEach((e, k) => {
+    const d = e.target;
+    d.style.setProperty("--d", `${k * 110}ms`);
+    d.classList.add("in", "rev"); accIO.unobserve(d);
+    setTimeout(() => { d.classList.remove("rev"); d.style.removeProperty("--d"); }, 1800 + k * 110);   /* opening and closing stay immediate */
+  });
+}, { rootMargin: "0px 0px -10% 0px" });
 io2 = new IntersectionObserver((es) => {
   es.forEach((e) => { if (e.isIntersecting) inSec = e.target.id; else if (inSec === e.target.id) inSec = null; });
   navCurrent();
