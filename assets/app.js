@@ -561,11 +561,11 @@ requestAnimationFrame(frame);
 
 /* ============================================================ the spring
    At the very bottom the page does not stop dead: pushing further stretches it a little,
-   with growing resistance, and it springs back as soon as you let go. */
+   with growing resistance, and it glides back, without a bounce, as soon as you let go. */
 (() => {
   const el = document.getElementById("after");
   if (!el || RM.matches) return;
-  let pull = 0, shown = 0, vel = 0, raf = 0, held = 0, touchY = null;
+  let pull = 0, shown = 0, raf = 0, held = 0, touchY = null, last = 0;
   const MAX = Math.min(220, innerHeight * .28);
   const atBottom = () => scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
   const resist = (p) => MAX * (1 - Math.exp(-p / (MAX * 1.4)));        /* soft limit: the more you pull, the less it gives */
@@ -573,10 +573,10 @@ requestAnimationFrame(frame);
     const holding = (touchY != null && pull > 0) || now - held < 140;
     const target = holding ? resist(pull) : 0;                         /* still pushing: follow; let go: return */
     if (!holding) pull = 0;
-    vel += (target - shown) * .16; vel *= .72;                          /* a spring, critically-ish damped */
-    shown += vel;
-    if (Math.abs(shown) < .1 && Math.abs(vel) < .1 && target === 0) {
-      shown = 0; vel = 0; el.style.transform = ""; raf = 0; return;
+    const dt = Math.min(64, now - (last || now - 16)); last = now;
+    shown += (target - shown) * (1 - Math.exp(-dt / (holding ? 90 : 220)));   /* eases toward the target, never past it */
+    if (Math.abs(shown) < .15 && target === 0) {
+      shown = 0; last = 0; el.style.transform = ""; raf = 0; return;
     }
     el.style.transform = `translate3d(0, ${-shown.toFixed(2)}px, 0)`;
     raf = requestAnimationFrame(loop);
