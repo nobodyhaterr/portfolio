@@ -252,21 +252,37 @@ main:focus { outline: none; }
 }
 .statement .w { color: var(--ink); opacity: var(--o, .16); transition: opacity .2s linear; }
 .disc { grid-column: 5 / -1; margin-top: clamp(3rem, 8vw, 7rem); display: grid; gap: 1.5rem; }
-.acc details { border-top: 1px solid var(--line); }
-.acc details:last-child { border-bottom: 1px solid var(--line); }
+.acc details { position: relative; background: linear-gradient(var(--line) 0 0) 0 0 / var(--lw, 100%) 1px no-repeat; }
+.acc details:last-child { background: linear-gradient(var(--line) 0 0) 0 0 / var(--lw, 100%) 1px no-repeat, linear-gradient(var(--line) 0 0) 0 100% / var(--lw, 100%) 1px no-repeat; }
+/* the open discipline gets an ember line over its grey one */
+.acc details::before { content: ""; position: absolute; left: 0; top: 0; width: 100%; height: 1px; background: var(--ember); transform: scaleX(0); transform-origin: 0 50%; transition: transform .7s var(--ease); pointer-events: none; }
+.acc details[open]::before { transform: scaleX(1); }
 .acc summary {
   display: grid; grid-template-columns: 3rem 1fr 1.25rem; align-items: center; min-height: 4.25rem; cursor: pointer; list-style: none;
   font: 600 clamp(1.125rem, 1rem + .5vw, 1.375rem)/1.2 var(--display); letter-spacing: -.02em;
 }
 .acc summary::-webkit-details-marker { display: none; }
-.acc summary span { font: 600 .75rem/1 var(--ui); letter-spacing: .1em; color: var(--ink-3); }
+.acc__n { font: 600 .75rem/1 var(--ui); letter-spacing: .1em; color: var(--ink-3); }
+.acc__t { display: block; overflow: clip; overflow-clip-margin: .2em; padding-block: .1em; }
+.acc__t > span { display: block; }
+/* choosing a discipline: the title leans in, the number lights up */
+.acc summary { transition: color .3s ease; }
+.acc details:not([open]) summary { color: var(--ink-2); }
+.acc summary:hover, .acc details[open] summary { color: var(--ink); }
+.acc__t, .acc__n { transition: transform .5s var(--ease), color .3s ease; }
+.acc summary:hover .acc__t, .acc details[open] .acc__t { transform: translateX(.5rem); }
+.acc details[open] .acc__n { color: var(--ember); }
+.acc summary:hover::after { transform: rotate(90deg); }
 .acc summary::after {
   content: ""; width: .875rem; height: .875rem; justify-self: end;
   background: linear-gradient(currentColor 0 0) center / 100% 1.5px no-repeat, linear-gradient(currentColor 0 0) center / 1.5px 100% no-repeat;
   transition: transform .5s var(--ease);
 }
-.acc details[open] summary::after { transform: rotate(135deg); }
+.acc details[open] summary::after { transform: rotate(135deg); color: var(--ember); }
 .acc details p { padding: 0 0 1.75rem 3rem; max-width: 56ch; color: var(--ink-2); font-size: 1rem; line-height: 1.6; }
+/* the text rises into place as the row opens, and sinks back as it closes */
+.acc details > p { transition: opacity .5s var(--ease) .08s, translate .7s var(--ease) .08s, filter .6s var(--ease) .08s; }
+.acc details:not([open]) > p { opacity: 0; translate: 0 -.5rem; filter: blur(4px); transition-delay: 0s; transition-duration: .3s; }
 :root { interpolate-size: allow-keywords; }
 .acc details::details-content { block-size: 0; overflow: clip; transition: block-size .5s var(--ease), content-visibility .5s allow-discrete; }
 .acc details[open]::details-content { block-size: auto; }
@@ -310,6 +326,19 @@ main:focus { outline: none; }
 /* reveal */
 .js .rv { opacity: 0; transform: translateY(24px); transition: opacity .9s var(--ease), transform 1.1s var(--ease); }
 .js .rv.in { opacity: 1; transform: none; }
+
+/* disciplines reveal on scroll: line draws left to right, then number, title, sign and text follow */
+@property --lw { syntax: "<percentage>"; inherits: false; initial-value: 100%; }
+.js .acc details { --lw: 0%; transition: --lw 1.1s var(--ease) var(--d, 0s); }
+.js .acc details.in { --lw: 100%; }
+.js .acc details:not(.in) .acc__n { opacity: 0; translate: -.75rem 0; }
+.js .acc details:not(.in) .acc__t > span { translate: 0 110%; }
+.js .acc details:not(.in) > summary::after { opacity: 0; scale: .4; }
+.js .acc details:not(.in) > p { opacity: 0; translate: 0 .75rem; }
+.js .acc .acc__n { transition: transform .5s var(--ease), color .3s ease, opacity .7s var(--ease) calc(var(--d, 0s) + .15s), translate .9s var(--ease) calc(var(--d, 0s) + .15s); }
+.js .acc .acc__t > span { transition: translate 1s var(--ease) calc(var(--d, 0s) + .22s); }
+.js .acc details > summary::after { transition: transform .5s var(--ease), color .3s ease, opacity .6s var(--ease) calc(var(--d, 0s) + .4s), scale .8s var(--ease) calc(var(--d, 0s) + .4s); }
+.js .acc details.rev > p { transition-delay: calc(var(--d, 0s) + .45s); transition-duration: .8s, 1s, .6s; }
 
 /* ---------- project sheet ---------- */
 .sheet { position: fixed; inset: 0; z-index: 70; }
@@ -399,6 +428,9 @@ html:not(.js) .panel--hero { opacity: 1; visibility: visible; }
 @media (prefers-reduced-motion: reduce) {
   .grain, .cue i::after { animation: none; }
   .js .rv { opacity: 1; transform: none; transition: none; }
+  .acc details, .acc details *, .acc details::before, .acc summary::after { --lw: 100%; transition: none !important; }
+  .js .acc details:not(.in) *, .js .acc details:not(.in) > summary::after { opacity: 1; translate: none; scale: none; }
+  .acc details:not([open]) > p { filter: none; translate: none; }
   .sheet.enter .sh, .sheet.enter .sheet__bg, .sheet.leave .sh, .sheet.leave .sheet__bg { animation-duration: .01s; }
 }
 @media (prefers-reduced-transparency: reduce) {
