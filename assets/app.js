@@ -1,7 +1,7 @@
 /* NOBODYHATERR® — the page.
-   One fixed WebGL canvas (assets/stretch.js); the page scroll moves from one piece to the next.
-   Content lives in assets/content.js. No build step, no library. */
-import { createStage } from "./stretch.js";
+   One fixed WebGL canvas (assets/stage.js); the page scroll moves from one piece to the next.
+   Content lives in assets/content.js. No build step: three.js is vendored in assets/vendor. */
+import { createStage } from "./stage.js";
 
 const S = window.SITE, STR = window.STR;
 const $ = (s, r = document) => r.querySelector(s);
@@ -35,7 +35,7 @@ const vids = S.videos.filter((d) => onWall(d) || inIndex(d)).map((d) => ({ kind:
 const graphics = proj.filter((w) => onWall(w.d)), motion = vids.filter((w) => onWall(w.d));
 const works = [...graphics, ...motion, ...proj.filter((w) => !onWall(w.d)), ...vids.filter((w) => !onWall(w.d))];
 works.forEach((w, n) => { w.no = n + 1; w.slug = slug(w.d.title); w.motion = w.kind === "v"; });
-const hung = [...graphics, ...motion], listed = works.filter((w) => inIndex(w.d));
+const hung = [...graphics, ...motion], listed = [...proj, ...vids].filter((w) => inIndex(w.d));   /* the index keeps the order of content.js */
 hung.forEach((w, k) => { w.wallNo = k + 1; });
 listed.forEach((w, k) => { w.ixNo = k + 1; });
 const catOf = (w) => loc(w.d.cat);
@@ -76,6 +76,7 @@ stops.forEach((s, i) => {
   const b = document.createElement("button");
   b.type = "button"; b.dataset.go = i;
   b.setAttribute("aria-label", s.w ? s.w.d.title : s.key);
+  if (s.w) { b.className = "th"; b.style.setProperty("--r", (s.w.ratio[0] / s.w.ratio[1]).toFixed(3)); b.innerHTML = `<img src="${esc(s.w.tex[0])}" alt="" decoding="async">`; }
   dots.appendChild(b);
 });
 $("#prog-t").textContent = pad(N - 1);
@@ -98,7 +99,7 @@ let revealed = false;
 function reveal() {
   if (revealed) return; revealed = true;
   root.classList.remove("is-loading");
-  setTimeout(() => { state.ready = true; }, 250);        /* then the mark is pulled wide */
+  setTimeout(() => { state.ready = true; }, 250);        /* then the works come out of the mark */
 }
 setTimeout(reveal, 1200);                 /* a deep link or a scrolled reload may skip the first frame */
 if (!gl) reveal();

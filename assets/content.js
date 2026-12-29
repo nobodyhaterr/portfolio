@@ -40,12 +40,12 @@ window.SITE = {
       ],
       "desc": {
         "en": [
-          "A poster for Euphoria, a listening party on 2 April 2027, from 8 pm to 1 am: electro, trap and new wave.",
+          "A poster for Euphoria, a listening party of electro, trap and new wave, dated 2 April 2027, from 8 pm to 1 am.",
           "A man stands among figures that have broken down into blocks of pixels and grain. Below them, the title is set in ornate, worn lettering, against the plain capitals of the details and a file path, C:\\live\\dj\\music, in place of a line-up.",
           "Two versions: black on white, and its negative, white on black with a trace of cyan."
         ],
         "fr": [
-          "Une affiche pour Euphoria, une listening party le 2 avril 2027, de 20h à 1h : electro, trap et new wave.",
+          "Une affiche pour Euphoria, une listening party electro, trap et new wave, datée du 2 avril 2027, de 20h à 1h.",
           "Un homme se tient debout parmi des silhouettes décomposées en blocs de pixels et en grain. En dessous, le titre est composé en lettres ornées et usées, face aux capitales simples des informations et à un chemin de fichier, C:\\live\\dj\\music, à la place d’un line-up.",
           "Deux versions : noir sur blanc, et son négatif, blanc sur noir avec une trace de cyan."
         ]
@@ -151,7 +151,7 @@ window.SITE = {
           "Le line-up et les DJ sets sont composés en lettres épaisses et arrondies sur des bulles bleu électrique, inclinées et empilées sur un fond de blanc, de bleu pâle et de grain de trame, avec un personnage dessiné au centre."
         ]
       },
-      "wall": true,
+      "wall": false,
       "index": true
     },
     {
@@ -554,7 +554,7 @@ window.STR = {
     "hero.scroll": "Scroll to pull the pixels",
     "wall.kicker": "Selection · 2026",
     "wall.title": "Selected works",
-    "wall.sub": "{g} graphics and {m} motion pieces. Keep scrolling: each one is pulled out of the last.",
+    "wall.sub": "{g} graphics and {m} motion pieces. Keep scrolling to turn the spiral.",
     "wall.t1": "Selected",
     "wall.t2": "works",
     "wall.t3": "NOBODYHATERR®  —  2026",
@@ -648,7 +648,7 @@ window.STR = {
     "hero.scroll": "Défile pour étirer les pixels",
     "wall.kicker": "Sélection · 2026",
     "wall.title": "Œuvres choisies",
-    "wall.sub": "{g} créations graphiques et {m} pièces en mouvement. Continue de défiler : chacune s’étire jusqu’à la suivante.",
+    "wall.sub": "{g} créations graphiques et {m} pièces en mouvement. Continue de défiler pour faire tourner la spirale.",
     "wall.t1": "Œuvres",
     "wall.t2": "choisies",
     "wall.t3": "NOBODYHATERR®  —  2026",

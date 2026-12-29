@@ -143,7 +143,7 @@ main:focus { outline: none; }
 .cap__m { color: var(--ink-2); font-size: .9375rem; }
 .cap__a { margin-top: .75rem; justify-self: start; }
 
-/* progress: one dot per stop */
+/* progress: one small poster per work, one dot per title */
 .prog {
   position: absolute; right: var(--gut); bottom: clamp(1.75rem, 6vh, 3.5rem); display: flex; align-items: center; gap: .875rem;
   opacity: 0; transition: opacity .5s ease; pointer-events: auto;
@@ -151,11 +151,18 @@ main:focus { outline: none; }
 .prog.on { opacity: 1; }
 .prog__n { font: 600 .6875rem/1 var(--ui); letter-spacing: .1em; color: var(--ink); font-variant-numeric: tabular-nums; min-width: 1.5em; }
 .prog__n--t { color: var(--ink-3); }
-.prog__dots { display: flex; align-items: center; gap: 2px; }
+.prog__dots { display: flex; align-items: center; gap: .375rem; }
 .prog__dots button { position: relative; width: 1.25rem; height: 2rem; display: grid; place-items: center; }
 .prog__dots button::after { content: ""; width: 4px; height: 4px; border-radius: 4px; background: var(--ink-3); transition: width .5s var(--ease), background-color .3s; }
 .prog__dots button:hover::after { background: var(--ink-2); }
 .prog__dots button[aria-current="true"]::after { width: 1rem; background: var(--ink); }
+.prog__dots button.th { width: auto; height: 2.5rem; aspect-ratio: var(--r, .8); transition: height .5s var(--ease); }
+.prog__dots button.th::after { content: none; }
+.prog__dots .th img { width: 100%; height: 100%; object-fit: cover; opacity: .5; transition: opacity .3s ease; }
+.prog__dots .th:hover img { opacity: .9; }
+.prog__dots .th[aria-current="true"] { height: 3.75rem; }
+.prog__dots .th[aria-current="true"] img { opacity: 1; box-shadow: 0 0 0 1.5px var(--ink); }
+.on-blue .prog__dots .th img { opacity: .85; }
 
 /* ---------- on the blue ---------- */
 .panel { --ink-2: rgb(255 255 255 / .86); --ink-3: rgb(255 255 255 / .86); --line: rgb(255 255 255 / .28); --line-2: rgb(255 255 255 / .5); }
@@ -410,6 +417,7 @@ main:focus { outline: none; }
 .no-gl .gl, .no-gl .prog, .no-gl .panel:not(.panel--hero), .no-gl #caps { display: none; }
 .no-gl .stage__track { height: 100svh !important; }
 .no-gl .hud { position: absolute; }
+.no-gl .bar::after { opacity: 0; }
 .no-gl .panel--hero { opacity: 1; visibility: visible; }
 .hero__fallback { display: none; }
 .no-gl .hero__fallback, html:not(.js) .hero__fallback { display: block; position: absolute; left: 50%; top: 42%; translate: -50% -50%; height: 46svh; width: auto; color: var(--ink); }
