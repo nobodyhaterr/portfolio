@@ -1,11 +1,10 @@
 /* NOBODYHATERR® — the stage.
    One matter: molten metal over a black sea. It takes the shape of the mark, of the titles, of the frame around a
-   work. Between two of them it melts: it runs down into a pool, and the next shape rises out of the same pool.
-   Nothing ever bursts or lets go; at rest, a few threads of metal run down from the lower edge. The scroll drives
-   the change; time only stirs it.
+   work; between two of them the surface parts, a few heavy drops drift, a scatter of small ones glides past, and all
+   of it settles back into the next shape. The scroll drives the change; time only stirs it.
 
-   Nothing here is a mesh. All of it is one distance field, walked ray by ray in a fragment shader (BODY_FS).
-   Plain WebGL 2, no library.
+   Nothing here is a mesh. The body is a distance field walked ray by ray in a fragment shader (BODY_FS), the small
+   drops are instanced discs shaded as balls (SPRAY). Plain WebGL 2, no library.
    Units: a poster is 1 high, the shape on stage stands around the origin, the sea is a little below it. */
 import GLYPHS from "./archivo-3d.js";
 
@@ -14,7 +13,7 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t *
 const mix = (a, b, t) => a + (b - a) * t;
 const TAU = Math.PI * 2, FOV = 34, NEAR = .5 / Math.tan(FOV * Math.PI / 360);      /* at this distance, 1 unit fills the height of the screen */
 const EMBER = [1, .145, .045], VOID = [.0027, .0027, .003];                         /* #ff6a3d and #09090a, in linear light */
-const DRIPS = 5, RIM = .02;
+const DROPS = 5, RIM = .02;
 const MARK = "M0 0H278V70A72 72 0 0 0 350 142H420V420H208A72 72 0 0 0 136 492V562H0V425H68.5A73.5 73.5 0 0 0 68.5 278H0Z M136 136H210A74 74 0 0 1 284 210V283H210A74 74 0 0 1 136 209Z";
 
 /* =============================================================== outlines */
@@ -89,17 +88,18 @@ function inflate(rings, w, h, res) {
     f[k] = -mix(d * cell, m, smooth(.5, 5, d)); deep = Math.max(deep, m);
   }
   for (let n = 0; n < 3; n++) for (const s of [1, W]) { const p = f.slice(); for (let k = W; k < N - W; k++) f[k] = p[k] * .5 + (p[k - s] + p[k + s]) * .25; }
-  /* where threads of metal run down from */
-  const low = [];
+  /* where drops leave from, and where they hang */
+  const spots = [], low = [];
+  for (let k = 0; k < N; k += 3) if (f[k] < -deep * .12) spots.push([(k % W + .5) * cell - hx, hy - ((k / W | 0) + .5) * cell, -f[k]]);
   for (let i = 4; i < W - 4; i += 3) for (let j = H - 3; j > 0; j--) if (f[j * W + i] < -deep * .35) { low.push([(i + .5) * cell - hx, hy - (j + .5) * cell]); break; }
-  return { data: f, W, H, hx, hy, deep: deep * 1.04, low: low.filter((p) => p[1] < -h / 2 + h * .2) };
+  return { data: f, W, H, hx, hy, deep: deep * 1.04, spots, low: low.filter((p) => p[1] < -h / 2 + h * .2) };
 }
 
 /* ================================================================ shaders */
 /* The light: a dark studio with a few white panels, embers underneath and behind, and what hangs in the background.
    Everything liquid shows nothing but this, bent by its own shape. */
 const LIGHT = `
-  uniform vec3 uVoid, uEmber; uniform sampler2D uGA, uGB, uHA, uHB; uniform vec2 uKA, uKB, uFA, uFB, uPan; uniform float uAsp, uE, uTime, uWarm, uDip;      /* uDip: how much of the metal is in the pool, 0 to 1 */
+  uniform vec3 uVoid, uEmber; uniform sampler2D uGA, uGB, uHA, uHB; uniform vec2 uKA, uKB, uFA, uFB, uPan; uniform float uAsp, uE, uTime, uWarm;
   float panel(vec3 d, vec3 at, vec3 up, vec2 size, float soft){
     vec3 r = normalize(cross(up, at)), u = cross(at, r); float k = dot(d, at); if (k <= .02) return 0.;
     vec2 q = abs(vec2(dot(d, r), dot(d, u)) / k) - size; return smoothstep(soft, -soft, max(q.x, q.y));
@@ -130,7 +130,7 @@ const LIGHT = `
     c += uEmber * 2.6 * panel(d, normalize(vec3(.35, -.75, .55)), vec3(0., 0., 1.), vec2(.7, .2), .16) * mix(.3, 1., uWarm);
     c *= mix(1. - .94 / (1. + w * 8.), 1., smoothstep(.0, .13 + w, abs(y + .03 + .05 * d.x)));                  /* the dark line of the horizon, as on a car */
     if (uWarm < .99) { vec3 g = glow(.5 + d.xy * vec2(.42, .38)); float l = dot(g, vec3(.2126, .7152, .0722)); c += max(mix(vec3(l), g, 1.5), 0.) * 4.5 * smoothstep(-1.1, .5, y + .6 * abs(d.x)); }
-    return c * mix(1., mix(.42, .66, uWarm), uDip);                          /* a pool looks up at the lamps: they are turned down */
+    return c;
   }
   /* what is behind everything. A title: the void warmed by embers. A work: the same work, huge and out of focus */
   vec3 behind(vec2 p){
@@ -144,19 +144,23 @@ const LIGHT = `
     }
     return c;
   }`;
+/* when each point of a surface lets go, 0 to 1: a front that crosses it, torn by noise. The same on the graphics card for the body and for the drops */
+const FRONT = `
+  float grainy(vec2 p){ return sin(p.x * 3.1 + 1.7 * sin(p.y * 2.3 + .7)) * sin(p.y * 2.9 + 1.3 * sin(p.x * 1.9)); }
+  float front(vec2 p, vec2 half_, float s){ vec2 q = p / half_; return clamp(.5 + .3 * dot(q, normalize(vec2(s, .45))) + .13 * grainy(p * 2. / max(half_.y, .3) + s), 0., 1.); }`;
 const SCREEN_VS = `#version 300 es
   out vec2 vP; void main(){ vP = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.); gl_Position = vec4(vP, 0., 1.); }`;
 
 /* The body: one distance field, that the graphics card walks through ray by ray. It is the union of the shape that
-   goes, the shape that comes, the pool between them and a few threads; `smin` makes them flow into each other. */
+   goes, the shape that comes, and a few large drops; `smin` makes them flow into each other. */
 const BODY_FS = `#version 300 es
   precision highp float; precision highp sampler2D;
-  in vec2 vP; out vec4 o;
+  in vec2 vP; layout(location = 0) out vec4 o;
   uniform vec2 uRes, uShift, uFade; uniform float uD, uNear, uSea, uK, uBoil, uS; uniform mat3 uCam, uRA, uRB; uniform int uSteps, uSelf, uWater;
-  /* a shape. S: half width, half height, 0 letters 1 print, roundness. Z: half depth, how far melted, seed, wobble. P: print: turn to the other version, radius of the frame, hover, light */
-  uniform vec4 uSA, uSB, uZA, uZB, uPAk, uPBk, uDrip[5], uRing[4]; uniform vec2 uStem[5]; uniform vec4 uPool; uniform sampler2D uSdfA, uSdfB, uPA, uNA, uPB, uNB;
+  /* a shape. S: half width, half height, 0 letters 1 print, roundness. Z: half depth, how far gone, seed, wobble. P: print: turn to the other version, radius of the frame, hover, light */
+  uniform vec4 uSA, uSB, uZA, uZB, uPAk, uPBk, uDrop[5], uRing[4]; uniform sampler2D uSdfA, uSdfB, uPA, uNA, uPB, uNB;
   const float RIM = .02;                                                     /* what the frame hides of a print: nothing, the board is that much larger */
-  ${LIGHT}
+  ${LIGHT} ${FRONT}
   float smin(float a, float b, float k){ float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
   float cubic(sampler2D t, vec2 uv){
     vec2 n = vec2(textureSize(t, 0)), p = uv * n - .5, i = floor(p), f = p - i, g = 1. - f;
@@ -165,23 +169,9 @@ const BODY_FS = `#version 300 es
   }
   /* where the change of version has got to on a print: x, from edge to edge and a little beyond */
   float seam(vec2 p, vec4 S, float w){ return p.x - mix(-1.35, 1.35, w) * S.x - .09 * sin(p.y * 5. + uTime * 1.3) - .04 * sin(p.y * 13. - uTime * 2.); }
-  /* Melting. Every column of the shape runs down, some a little before the others, its foot faster than its head, until all
-     of it is under the sea. x: how far this point has come down, y: how steep that makes the field, z: 0 to 1, how far along */
-  vec3 melt(vec2 p, vec4 S, vec4 Z){
-    if (Z.y <= 0.) return vec3(0.);
-    float h = S.y - uSea + .36 * uS, a = p.x * 4.1 + Z.z * 3. + .5 * sin(p.x * 2.3), b = p.x * 9.7 - Z.z * 5.;
-    float c = p.x * 21. + Z.z * 2., n = .5 + .24 * sin(a) + .19 * sin(b) + .07 * sin(c), dn = .24 * cos(a) * (4.1 + 1.15 * cos(p.x * 2.3)) + 1.84 * cos(b) + 1.47 * cos(c), t = clamp(Z.y * 1.34 - .34 * n, 0., 1.);
-    float foot = 1. + .7 * (1. - t) * clamp(1. - (p.y - uSea) / h, 0., 1.), e = t * t * (1.5 - .5 * t);
-    return vec3(h * e * foot, h * foot * t * (3. - 1.5 * t) * .34 * dn * step(t, .9999), t);
-  }
-  /* a point of the space, back to where it was in the solid shape */
-  vec3 solid(vec3 p, vec4 S, vec4 Z, out vec3 m){
-    m = melt(p.xy, S, Z); p.y += m.x;
-    float boil = Z.w + uBoil * smoothstep(0., .45, m.z);
-    return p + boil * vec3(sin(p.y * 5.3 + uTime * .8 + p.z * 3.), .6 * cos(p.x * 4.6 - uTime * .7), sin(p.x * 4.3 + p.y * 4.2 + uTime));
-  }
   float shape(sampler2D t, vec3 p, vec4 S, vec4 Z, vec4 P, bool fine_){
-    vec3 m; p = solid(p, S, Z, m); float soft_ = smoothstep(0., .4, m.z);
+    float boil = Z.w + uBoil * smoothstep(0., .5, Z.y);
+    p += boil * vec3(sin(p.y * 6.3 + uTime * 1.3 + p.z * 3.), cos(p.x * 5.1 - uTime * 1.1), sin(p.x * 4.3 + p.y * 5.2 + uTime * 1.6));
     float d;
     if (S.z < .5) {
       vec2 c = clamp(p.xy, -S.xy, S.xy), uv = c / S.xy * .5 + .5;
@@ -189,31 +179,24 @@ const BODY_FS = `#version 300 es
       d = length(vec2(max(s + S.w, 0.), max(abs(p.z) - Z.x, 0.) * .8)) - S.w;
     } else {
       vec2 q = abs(p.xy) - S.xy; float s = length(max(q, 0.)) + min(max(q.x, q.y), 0.);
-      vec2 w = vec2(s, abs(p.z) - Z.x); float o_ = .004 + .022 * soft_; w += vec2(o_ - .004, -.012 * soft_); d = length(max(w, 0.)) + min(max(w.x, w.y), 0.) - o_;      /* as it melts, the board thickens and loses its corners */
+      vec2 w = vec2(s, abs(p.z) - Z.x); d = length(max(w, 0.)) + min(max(w.x, w.y), 0.) - .004;
       /* the frame: a bead of metal all around, never quite still */
       float r = P.y * (1. + .35 * sin(p.x * 7. + uTime * .9 + 2. * sin(p.y * 4.)) * sin(p.y * 6. - uTime * .7) + .5 * smoothstep(.0, -1., p.y / S.y) * (.5 + .5 * sin(p.x * 11. + uTime * .5)));
       d = smin(d, length(vec2(s, p.z)) - r, .02);
       if (P.x > 0. && P.x < 1.) { float x = seam(p.xy, S, P.x) / .13; d -= .05 * exp(-x * x) * smoothstep(.02, -.1, s); }
     }
-    return d / sqrt(1. + m.y * m.y);
-  }
-  /* the pool the metal runs into and rises from, and the threads: a heavy head, and a stem that ties it to the edge above */
-  float liquid(vec3 p, float d){
-    if (uPool.w > 0.) {
-      vec3 q = p - vec3(0., uSea - .07 * uS * (1. - uDip), 0.); q.y -= .13 * uPool.y * (sin(p.x * 3.7 / uS + uTime * .8) + sin(p.z * 4.6 / uS - uTime * .6 + p.x * 2.)); float a = length(q / uPool.xyz), b = length(q / (uPool.xyz * uPool.xyz));
-      d = smin(d, a * (a - 1.) / max(b, 1e-3), uPool.w);
-    }
-    for (int i = 0; i < 5; i++) { float r = uDrip[i].w; if (r <= 0.) continue; vec3 q = p - uDrip[i].xyz; float h = clamp(q.y / uStem[i].x, 0., 1.); q.y -= h * uStem[i].x; d = smin(d, length(q) - r * mix(1., uStem[i].y, smoothstep(0., .5, h)), min(uK, r * 2.2)); }
+    if (Z.y > 0.) { float f = front(p.xy, S.xy, Z.z); d += (S.w + Z.x + .05) * 1.25 * smoothstep(f * .55, f * .55 + .45, Z.y) ; }
     return d;
   }
+  float drops(vec3 p, float d){ for (int i = 0; i < 5; i++) if (uDrop[i].w > 0.) d = smin(d, length(p - uDrop[i].xyz) - uDrop[i].w, uK); return d; }
   float body(vec3 p, bool fine_){
     float d = 1e3;
     if (uZA.y < 1.) d = shape(uSdfA, uRA * p, uSA, uZA, uPAk, fine_);
-    if (uZB.y < 1.) d = smin(d, shape(uSdfB, uRB * p, uSB, uZB, uPBk, fine_), uK);
+    if (uZB.y < 1.) d = min(d, shape(uSdfB, uRB * p, uSB, uZB, uPBk, fine_));
     return d;
   }
-  float map(vec3 p){ return liquid(p, body(p, false)); }
-  float mapF(vec3 p){ return liquid(p, body(p, true)); }
+  float map(vec3 p){ return drops(p, body(p, false)); }
+  float mapF(vec3 p){ return drops(p, body(p, true)); }
   vec3 normal(vec3 p, float e){ const vec2 k = vec2(1., -1.); return normalize(k.xyy * mapF(p + k.xyy * e) + k.yyx * mapF(p + k.yyx * e) + k.yxy * mapF(p + k.yxy * e) + k.xxx * mapF(p + k.xxx * e)); }
   /* a print seen in the metal: where a ray crosses it */
   vec3 mirrored(vec3 p, vec3 d, vec3 c, mat3 R, vec4 S, vec4 Z, vec4 P, sampler2D t, sampler2D n){
@@ -226,20 +209,21 @@ const BODY_FS = `#version 300 es
     if (deep && uSelf > 0) {                                                  /* the metal sees itself */
       float t = .05, h = 1.;
       for (int i = 0; i < 14; i++) { h = map(p + n * .012 + r * t); if (h < .003 || t > 1.4) break; t += h; }
-      if (h < .004 && t < 1.4) { vec3 q = p + n * .012 + r * t; vec3 m = normalize(vec3(map(q + vec3(.006, 0, 0)), map(q + vec3(0, .006, 0)), map(q + vec3(0, 0, .006))) - map(q)); c = mix(c, env(reflect(r, m), .16 + w) * .82, (1. - f) * (1. - .85 * uDip) * smoothstep(1.4, .7, t)); }
+      if (h < .004 && t < 1.4) { vec3 q = p + n * .012 + r * t; vec3 m = normalize(vec3(map(q + vec3(.006, 0, 0)), map(q + vec3(0, .006, 0)), map(q + vec3(0, 0, .006))) - map(q)); c = mix(c, env(reflect(r, m), .16 + w) * .82, 1. - f); }
     }
     c = mirrored(p, r, c, uRA, uSA, uZA, uPAk, uPA, uNA); c = mirrored(p, r, c, uRB, uSB, uZB, uPBk, uPB, uNB);
     float ao = clamp(.5 + .5 * map(p + n * .05) / .05, 0., 1.);
     return c * mix(vec3(.93, .9, .89), vec3(1.), f) * mix(.35, 1., ao);
   }
-  /* the face of a print: its own colours, a little varnish; it runs down with the board, and turns to metal from below */
+  /* the face of a print: its own colours, a little varnish; and metal wherever it is letting go */
   vec4 print(vec3 p, mat3 R, vec4 S, vec4 Z, vec4 P, sampler2D t, sampler2D n, vec3 varnish, vec3 N, float px){
-    vec3 a = R * p, m; if (S.z < .5 || Z.y >= 1. || (R * N).z < .1 || a.z < 0.) return vec4(0.);
-    float high = (a.y - uSea) / (S.y - uSea); a = solid(a, S, Z, m);
-    vec2 q = abs(a.xy) - S.xy; vec2 half_ = S.xy - RIM; float in_ = smoothstep(px, -px, max(q.x, q.y) + RIM) * smoothstep(.1, .4, (R * N).z);
-    float level = mix(-.25, 1.15, m.z), gone = smoothstep(level + .16, level - .1, high + .05 * sin(a.x * 9. + uTime * .6));
+    vec3 a = R * p; if (S.z < .5 || Z.y >= 1. || (R * N).z < .05) return vec4(0.);
+    vec2 q = abs(a.xy) - S.xy; vec2 half_ = S.xy - RIM; float in_ = smoothstep(px, -px, max(q.x, q.y) + RIM) * smoothstep(.05, .75, (R * N).z);
+    float f = front(a.xy, S.xy, Z.z), gone = smoothstep(f * .55 - .06, f * .55 + .16, Z.y);
+    /* the ink runs before it goes */
+    float on = smoothstep(0., .12, Z.y); gone *= on; vec2 run = on * vec2(.03 * sin(a.y * 17. + uTime), .14) * smoothstep(f * .55 - .3, f * .55 + .2, Z.y);
     float x = P.x > 0. ? seam(a.xy, S, P.x) : 9.; float band = P.x > 0. && P.x < 1. ? exp(-x * x / .012) : 0.;
-    vec2 uv = vec2(a.x, -a.y) / half_ * .5 + .5; float lod = log2(max(float(textureSize(t, 0).y) * px / (2. * half_.y), 1.)) - .4;
+    vec2 uv = vec2(a.x, -a.y) / half_ * .5 + .5 - vec2(run.x, run.y) * .5; float lod = log2(max(float(textureSize(t, 0).y) * px / (2. * half_.y), 1.)) - .4;
     vec3 c = x < 0. && P.x > 0. ? textureLod(n, uv, lod).rgb : textureLod(t, uv, lod).rgb;
     return vec4(c * (.97 + P.z * .06) + varnish, in_ * (1. - gone) * (1. - smoothstep(.25, .75, band)));
   }
@@ -247,11 +231,11 @@ const BODY_FS = `#version 300 es
   vec3 shade(vec3 p, vec3 rd, vec3 n, float w, float px, bool deep){
     vec3 r = reflect(rd, n), l = env(r, w); float f = pow(1. - clamp(dot(-rd, n), 0., 1.), 5.);
     vec3 m = metal(p, r, n, l, f, w, deep), v = min(l, 1.5) * (.006 + .25 * f);
-    float free_ = smoothstep(.002, .012, body(p, false) - max(map(p), 0.));                    /* 1 where the pool or a thread lies over the print */
+    float free_ = smoothstep(.002, .012, body(p, false) - max(map(p), 0.));                    /* 1 where a drop lies over the print */
     vec4 a = print(p, uRA, uSA, uZA, uPAk, uPA, uNA, v, n, px), b = print(p, uRB, uSB, uZB, uPBk, uPB, uNB, v, n, px);
     m = mix(m, a.rgb, a.a * (1. - free_)); return mix(m, b.rgb, b.a * (1. - free_));
   }
-  /* the sea: rings where a thread has come down, a slow swell */
+  /* the sea: rings where a drop has fallen, a slow swell */
   vec2 swell(vec2 p){
     vec2 g = .014 * vec2(cos(p.x * 2.1 + uTime * .7 + sin(p.y * 1.7)), cos(p.y * 2.7 - uTime * .6 + sin(p.x * 1.3))) + .008 * vec2(cos(p.x * 6.3 - uTime * 1.1 + p.y * 3.1), cos(p.y * 7.1 + uTime * 1.3 - p.x * 2.3));
     for (int i = 0; i < 4; i++) { vec4 r = uRing[i]; if (r.w <= 0.) continue; vec2 d = p - r.xy; float l = length(d) + 1e-4, w = l - r.z * .75; g += d / l * sin(w * 34.) * exp(-w * w * 38.) * .16 * r.w * exp(-r.z * 1.1); }
@@ -271,21 +255,66 @@ const BODY_FS = `#version 300 es
       if (w < .35) { hit = true; break; }
       t += h * .86; if (t > far_) break;
     }
-    bool on = hit || (best < 1. && bt < sea), wet = false; vec3 at = ro + rd * (hit ? t : bt), dir = rd; float a = hit ? 1. : 1. - best, px = bt * cone;
+    bool on = hit || (best < 1. && bt < sea), wet = false; vec3 at = ro + rd * (hit ? t : bt), dir = rd; float a = hit ? 1. : 1. - best, px = bt * cone, depth = 1.;
     if (sea < 60. && !on) {                                                   /* the ray goes on, off the water */
       vec3 p = ro + rd * sea; vec2 g = swell(p.xz) * smoothstep(9., 1., sea - uD); vec3 m = normalize(vec3(-g.x, 1., -g.y)), r = reflect(rd, m);
       float fr = .1 + .9 * pow(1. - clamp(dot(-rd, m), 0., 1.), 4.), q = .02, h = 1., far = smoothstep(34., 9., sea);
       vec3 l = behind(vec2(vP.x + m.x * 2.4, -.75 * vP.y - .12 + m.z * 2.4)) * .85 + uEmber * uWarm * .05 * exp(-vP.x * vP.x * 2.2) * smoothstep(26., 4., sea) * smoothstep(1., 7., sea);
       l += .2 * max(panel(r, normalize(vec3(-.42, .8, .5)), vec3(0., 0., 1.), vec2(.62, .24), .3) - panel(reflect(rd, vec3(0., 1., 0.)), normalize(vec3(-.42, .8, .5)), vec3(0., 0., 1.), vec2(.62, .24), .3), 0.);
       for (int i = 0; i < 30; i++) { if (i >= uWater) break; h = map(p + r * q); if (h < .006 || q > uS * 2.4) break; q += h; }
-      c = mix(c, l, far);
-      if (h < .02) { on = wet = true; at = p + r * q; dir = r; px = .006; a = clamp(fr * 1.5, 0., .8) * (1. - .55 * uDip) * smoothstep(uFade.x, uFade.y, vP.y) * smoothstep(.02, .007, h) * smoothstep(uS * 2.6, 0., q) * far; c = mix(c, c * .5, smoothstep(.02, .007, h) * far * smoothstep(uFade.x, uFade.y, vP.y)); }
+      c = mix(c, l, far); depth = .9999;
+      if (h < .02) { on = wet = true; at = p + r * q; dir = r; px = .006; a = clamp(fr * 1.5, 0., .8) * smoothstep(uFade.x, uFade.y, vP.y) * smoothstep(.02, .007, h) * smoothstep(uS * 2.6, 0., q) * far; c = mix(c, c * .5, smoothstep(.02, .007, h) * far * smoothstep(uFade.x, uFade.y, vP.y)); }
     }
     vec3 n = on ? facing(at, dir, px) : vec3(0.); float w = min(length(fwidth(n)) * .55, .6);
-    if (on) c = mix(c, shade(at, dir, n, max(w, wet ? .14 : .13 * uDip), px, !wet), a);
-    o = vec4(min(c, 12.), 1.);
+    if (on) { c = mix(c, shade(at, dir, n, wet ? max(w, .14) : w, px, !wet), a); if (!wet && a > .5) depth = (dot(at - ro, uCam * vec3(0., 0., -1.)) - .05) / 40.; }
+    o = vec4(min(c, 12.), 1.); gl_FragDepth = depth;
   }`;
 
+/* The small drops, not many: they leave the shape that goes when its surface lets go, drift in one long curve, and
+   settle into the shape that comes. Each one is a ball that mirrors the same light. */
+const SPRAY_VS = `#version 300 es
+  precision highp float;
+  layout(location = 0) in vec2 c; layout(location = 1) in vec3 aA; layout(location = 2) in vec3 aB; layout(location = 3) in vec4 aR;
+  uniform mat3 uCam, uRA, uRB; uniform vec4 uSA, uSB, uZA, uZB; uniform float uD, uNear, uAsp, uTime, uE, uS, uSea, uPx, uRest; uniform vec2 uShift;
+  out vec2 vC; out vec3 vN; out vec3 vR; out vec2 vK; out vec3 vA; ${FRONT}
+  float ease(float x){ x = clamp(x, 0., 1.); return x * x * x * (x * (x * 6. - 15.) + 10.); }
+  /* from the skin of the one to the skin of the other, by way of a whirl */
+  vec3 path(float u){
+    vec3 A = aA * uRA, B = aB * uRB;                                          /* v * M: the turn, undone */
+    float g = aR.y * 6.2832 + uTime * .12 + uE * 1.9 * mix(.7, 1.3, aR.z), l = uS * mix(.2, .95, sqrt(fract(aR.x * 13.7)));
+    vec3 M = vec3(cos(g) * l, uS * (fract(aR.z * 5.1) - .46) * 1.25, sin(g) * l);
+    M += uS * .06 * vec3(sin(uTime * .5 + aR.y * 30.), cos(uTime * .43 + aR.z * 40.), sin(uTime * .55 + aR.w * 20.));
+    vec3 burst = normalize(A + vec3(0., 0., .4) * uS + (aR.xyz - .5)) * uS * .16 * sin(3.1416 * ease(u));
+    return mix(mix(A + burst, M, ease(u * 1.3)), B, ease(u * 1.3 - .3));
+  }
+  void main(){
+    vec3 p, q; float r = uS * mix(.0065, .034, pow(aR.w, 5.));
+    if (aR.x < uRest) {                                                       /* a few that never land */
+      float a = aR.y * 6.2832 + uTime * mix(.03, .08, aR.z) * (aR.w > .5 ? 1. : -1.), l = uS * mix(.5, 1.1, fract(aR.z * 7.3));
+      p = vec3(cos(a) * l, uS * (.62 * sin(aR.z * 40. + uTime * .13) + .05), sin(a) * l * .8); r = uS * mix(.003, .013, aR.w * aR.w); q = p;
+    } else {
+      float tb = .06 + .3 * front(aA.xy, uSA.xy, uZA.z), te = .94 - .3 * front(aB.xy, uSB.xy, uZB.z), u = (uE - tb) / (te - tb);
+      if (u <= 0. || u >= 1.) { gl_Position = vec4(2., 2., 2., 1.); return; }
+      p = path(u); q = path(u + .012); r *= smoothstep(0., .25, u) * smoothstep(1., .75, u);
+    }
+    if (p.y < uSea + r) p.y = uSea + r + (uSea + r - p.y) * .4;
+    vec3 v = (p * uCam) - vec3(0., 0., uD);                                   /* seen from the camera */
+    float z = -v.z; if (z < .12) { gl_Position = vec4(2., 2., 2., 1.); return; }
+    if (aR.x < uRest) { vec2 k = v.xy / z * uNear + uShift; r *= max(smoothstep(-.02, .1, k.y), uAsp < 1. ? 0. : smoothstep(.0, .14, k.x) * smoothstep(-.42, -.3, k.y)); if (r < 1e-5) { gl_Position = vec4(2., 2., 2., 1.); return; } }
+    float blur = abs(z - uD) / z * .008 * uS, R = r + blur + 1.2 * z * uPx;   /* out of focus, larger and paler */
+    vec2 dir = (q * uCam).xy - v.xy + (v.xy / z) * ((q * uCam).z - uD - v.z); float go = length(dir), k = 1. + min(.55, go / (uS * .05)) * (1. - .7 * aR.w); vec2 ax = go > 1e-6 ? dir / go : vec2(1., 0.);
+    vA = vec3(ax, k); vC = c * R / r; vK = vec2(r / R, min(1., r * r / (R * R) * 1.6 + .02)); vN = uCam * vec3(0., 0., 1.); vR = v;
+    vec2 s = (v.xy + (ax * c.x * k + vec2(-ax.y, ax.x) * c.y / sqrt(k)) * R) / z * uNear + uShift; gl_Position = vec4(s.x * 2. / uAsp, s.y * 2., 0., 1.);
+    gl_Position.z = ((z - .05) / 40.) * 2. - 1.;
+  }`;
+const SPRAY_FS = `#version 300 es
+  precision highp float; precision highp sampler2D;
+  in vec2 vC; in vec3 vN; in vec3 vR; in vec2 vK; in vec3 vA; out vec4 o; uniform mat3 uCam; ${LIGHT}
+  void main(){
+    float l = length(vC) * vK.x; if (l > 1.) discard; vec2 q = vC * min(1., vK.x * 1.15 + .0); float k = dot(q, q);
+    vec3 n = uCam * normalize(vec3(vA.xy * q.x / vA.z + vec2(-vA.y, vA.x) * q.y * sqrt(vA.z), sqrt(max(1. - k, .02)))), d = normalize(uCam * vR);
+    float a = smoothstep(1., mix(.0, .85, vK.x * vK.x), l) * vK.y; o = vec4(min(env(reflect(d, n), .12), 6.) * a, a);
+  }`;
 /* the brightest light spills over */
 const DOWN_FS = `#version 300 es
   precision highp float; in vec2 vP; out vec4 o; uniform sampler2D uT; uniform float uCut;
@@ -313,7 +342,7 @@ export function createStage(canvas, { stops, T, reduced, fine, floor, fail }) {
   /* Quality adapts to the machine: fewer pixels and shorter walks when frames come in late. It never steps back up, so it never oscillates. */
   const LEVELS = [{ px: 3.2e6, steps: 72, self: 1, water: 30 }, { px: 1.9e6, steps: 60, self: 1, water: 26 }, { px: 1.1e6, steps: 52, self: 1, water: 21 }, { px: 6.5e5, steps: 46, self: 0, water: 17 }, { px: 3.6e5, steps: 40, self: 0, water: 13 }];
   const perf = { acc: 0, n: 0, slow: 0 }; let level = fine ? 1 : 2, trial = 0;      /* on a computer, the best is tried once, after a few seconds without a late frame */
-  const FIELD = fine ? 768 : 512;
+  const COUNT = fine ? 190 : 110, FIELD = fine ? 768 : 512;
 
   /* ---------- the graphics card: everything here can be built again if the browser takes it back ---------- */
   let G = null;
@@ -324,7 +353,7 @@ export function createStage(canvas, { stops, T, reduced, fine, floor, fail }) {
   }
   /* the drivers may take seconds to build the large one: they do it aside, and the page goes on. True once all are there */
   function built() {
-    const all = [G.body, G.down, G.up, G.out], aside = gl.getExtension("KHR_parallel_shader_compile");
+    const all = [G.body, G.spray, G.down, G.up, G.out], aside = gl.getExtension("KHR_parallel_shader_compile");
     if (aside && all.some(({ p }) => !gl.getProgramParameter(p, aside.COMPLETION_STATUS_KHR))) return false;
     all.forEach((P) => {
       const { p } = P; if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { if (gl.isContextLost()) return; throw new Error(gl.getProgramInfoLog(p) + gl.getAttachedShaders(p).map((s) => gl.getShaderInfoLog(s)).join("\n")); }
@@ -348,18 +377,21 @@ export function createStage(canvas, { stops, T, reduced, fine, floor, fail }) {
     if (mips) { gl.generateMipmap(gl.TEXTURE_2D); const e = gl.getExtension("EXT_texture_filter_anisotropic"); if (e) gl.texParameterf(gl.TEXTURE_2D, e.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(e.MAX_TEXTURE_MAX_ANISOTROPY_EXT))); }
     return t;
   }
-  function target(w, h) {
+  function target(w, h, depth) {
     const t = tex(gl.LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, ...(G.half ? [gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT] : [gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE]), null);
-    const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-    return { t, f, w, h };
+    const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); let z = null;
+    if (depth) { z = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, z); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, z); }
+    return { t, f, z, w, h };
   }
-  const drop = (o) => { if (!o) return; gl.deleteTexture(o.t); gl.deleteFramebuffer(o.f); };
+  const drop = (o) => { if (!o) return; gl.deleteTexture(o.t); gl.deleteFramebuffer(o.f); if (o.z) gl.deleteRenderbuffer(o.z); };
+  const buffer = (data) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return b; };
+  const seeds = new Float32Array(COUNT * 4).map(() => Math.random());
   function build() {
     G = { half: !!(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float")) }; gl.getExtension("OES_texture_float_linear");
-    G.body = program(SCREEN_VS, BODY_FS); G.down = program(SCREEN_VS, DOWN_FS); G.up = program(SCREEN_VS, UP_FS); G.out = program(SCREEN_VS, OUT_FS);
-    G.empty = gl.createVertexArray();
+    G.body = program(SCREEN_VS, BODY_FS); G.spray = program(SPRAY_VS, SPRAY_FS); G.down = program(SCREEN_VS, DOWN_FS); G.up = program(SCREEN_VS, UP_FS); G.out = program(SCREEN_VS, OUT_FS);
+    G.quad = buffer(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])); G.seeds = buffer(seeds); G.vao = gl.createVertexArray(); G.empty = gl.createVertexArray();
     const n = document.createElement("canvas"); n.width = n.height = 2; const x = n.getContext("2d"); x.fillStyle = "#141416"; x.fillRect(0, 0, 2, 2); G.blank = picture(n, false);
-    items.forEach((it) => { if (it.field) upload(it); if (it.slots) it.slots.forEach((s) => { s.t = s.img ? picture(s.img, true) : null; s.amb = s.soft ? picture(s.soft, false) : null; }); });
+    items.forEach((it) => { if (it.field) upload(it); if (it.points) it.buf = buffer(it.points); if (it.slots) it.slots.forEach((s) => { s.t = s.img ? picture(s.img, true) : null; s.amb = s.soft ? picture(s.soft, false) : null; }); });
   }
   function upload(it) {
     const f = it.field; if (it.sdf) gl.deleteTexture(it.sdf); it.sdf = tex(gl.LINEAR);
@@ -407,6 +439,7 @@ export function createStage(canvas, { stops, T, reduced, fine, floor, fail }) {
       const w = s.w, r = w.ratio[0] / w.ratio[1], h = r > 1.3 ? .8 : 1;
       Object.assign(it, { work: w, r, h, w: r * h, slots: w.tex.map((url) => ({ url, t: null, amb: null, gain: 0, h: 0 })), cur: 0, wipe: 0, next: 0 });
       it.S = [it.w / 2 + RIM, it.h / 2 + RIM, 1, .012]; it.deep = .016;
+      const p = it.points = new Float32Array(COUNT * 3); for (let n = 0; n < COUNT; n++) p.set([(Math.random() - .5) * it.w, (Math.random() - .5) * it.h, .02], n * 3);
       it.low = Array.from({ length: 24 }, (_, n) => [((n + .5) / 24 - .5) * it.w * .92, -it.h / 2 - RIM]);
     }
     return it;
@@ -417,7 +450,8 @@ export function createStage(canvas, { stops, T, reduced, fine, floor, fail }) {
     /* the first row of a texture is its lower one */
     f.flip = new Float32Array(f.data.length); for (let j = 0; j < f.H; j++) f.flip.set(f.data.subarray(j * f.W, (j + 1) * f.W), (f.H - 1 - j) * f.W);
     it.field = f; it.w = it === hero ? 420 / 562 : w; it.h = h; it.S = [f.hx, f.hy, 0, f.deep]; it.deep = it === hero ? .07 : .045; it.low = f.low.length ? f.low : [[0, -h / 2]];
-    if (G) upload(it);
+    const p = it.points = new Float32Array(COUNT * 3); for (let n = 0; n < COUNT; n++) { const [x, y, z] = f.spots[Math.random() * f.spots.length | 0]; p.set([x, y, (Math.random() < .7 ? 1 : -1) * (it.deep + z)], n * 3); }
+    if (G) { upload(it); if (it.buf) gl.deleteBuffer(it.buf); it.buf = buffer(p); }
   }
   function write() {
     items.forEach((it) => {
@@ -449,23 +483,31 @@ export function createStage(canvas, { stops, T, reduced, fine, floor, fail }) {
 
   /* ---------- movement ---------- */
   const around = { x: 0, y: 0 };                      /* where the mouse is, smoothed: you lean, and see round things */
-  let time = 0, view = { a: 0, b: 1, e: 0 }, eye = null, busy = 0, birth = 0, kick = 0, stir = 0, drawn = false, over = null;
-  let segA = -1, segB = -1, spin = 9, nextSpin = 8;
+  let time = 0, view = { a: 0, b: 1, e: 0 }, eye = null, busy = 0, birth = 0, kick = 0, stir = 0, ready_ = false, drawn = false, over = null;
+  let segA = -1, segB = -1, spin = 9, nextSpin = 7;
   const rings = Array.from({ length: 4 }, () => ({ x: 0, z: 0, age: 9, amp: 0 })); let ringN = 0;
   const splash = (x, z, amp) => { Object.assign(rings[ringN++ % 4], { x, z, age: 0, amp }); };
   const rot = (yaw, pitch) => { const c = Math.cos(yaw), s = Math.sin(yaw), p = Math.cos(pitch), q = Math.sin(pitch); return [c, 0, -s, s * q, p, c * q, s * p, -q, c * p]; };      /* columns of Ry * Rx */
   const turn = (m, v) => [0, 1, 2].map((i) => m[i] * v[0] + m[i + 3] * v[1] + m[i + 6] * v[2]), back = (m, v) => [0, 1, 2].map((i) => m[i * 3] * v[0] + m[i * 3 + 1] * v[1] + m[i * 3 + 2] * v[2]);
   const flip = (m) => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
 
-  /* The threads, at rest: metal gathers under the lower edge, runs down to the sea without letting go, thins and is gone */
-  const threads = Array.from({ length: DRIPS }, (_, i) => ({ i, t: 0, life: 7 + i * 1.3, spot: null, own: null, wet: false }));
-  function run(h, it, m, dt, S) {
-    if (h.own !== it || h.t >= 1) { h.t = h.own === it ? 0 : -.06 - h.i * .17; h.own = it; h.spot = it.low[Math.random() * it.low.length | 0]; h.wet = false; }
-    h.t += dt / h.life; const g = clamp(h.t), sea = it.view.sea, p = turn(m, [h.spot[0], h.spot[1], 0]), all = p[1] - sea;
-    const r = S * (.011 + .0035 * (h.i % 3)) * smooth(0, .3, g) * (1 - smooth(.74, 1, g)), fall = clamp((g - .12) / .62), y = p[1] + .01 * S - (all + .02 * S) * (.1 * smooth(0, .3, g) + .9 * fall * fall * fall);
-    if (g > .72 && !h.wet) { h.wet = true; splash(p[0], p[2], .5); }
-    return [p[0], y, p[2], r, Math.max(1e-3, p[1] + .012 * S - y), mix(.8, .3, smooth(.2, .7, g))];
+  /* the heavy drops at rest. Around the mark they circle and brush against it; under letters and frames they swell, stretch, let go and fall into the sea */
+  const heavy = Array.from({ length: DROPS }, (_, i) => ({ i, t: i * .77, life: 5 + i * .7 % 3, spot: null, own: null }));
+  function rest(h, it, m, dt, S) {
+    const i = h.i;
+    if (it === hero && i < 2) { const a = time * (.2 + i * .04) * (i % 2 ? 1 : -1) + i * 2.1, l = [.62, .7, .56, .8, .66][i], tilt = [.5, -.7, 1.2, -.2, .9][i]; return [Math.cos(a) * l, Math.sin(a) * l * Math.sin(tilt) * .8, Math.sin(a) * l * Math.cos(tilt), [.075, .05, .062, .036, .044][i]]; }
+    if (it.work && i < 1) {                         /* beads that run along the frame */
+      const w = it.w + RIM * 2.4, l = it.h + RIM * 2.4, P = 2 * (w + l); let q = ((time * (.05 + i * .018) * (i % 2 ? -1 : 1) + i * .37) % 1 + 1) % 1 * P; const x = q < w ? [q - w / 2, l / 2] : (q -= w) < l ? [w / 2, l / 2 - q] : (q -= l) < w ? [w / 2 - q, -l / 2] : [-w / 2, (q -= w) - l / 2];
+      return [...turn(m, [...x, -.004]), .017 + .006 * i + .006 * Math.sin(time * 1.7 + i)];
+    }
+    if (h.own !== it || h.t > h.life + 2) { h.own = it; h.t = -i * .8 % 4; h.spot = it.low[Math.random() * it.low.length | 0]; h.wet = false; }
+    h.t += dt; const g = clamp(h.t / h.life), r = S * (.011 + .004 * (i % 3)) * smooth(0, .7, g), f = Math.max(0, h.t - h.life), p = turn(m, [h.spot[0], h.spot[1], 0]);
+    p[1] += r * (it.work ? -.5 : .4) - r * 1.5 * g * g - f * .04 - f * f * 1.9;
+    const sea = it.view.sea; if (p[1] < sea && !h.wet) { h.wet = true; splash(p[0], p[2], 1); }
+    return [...p, h.wet ? 0 : r];
   }
+  /* on the way they gather, whirl round each other, and part again */
+  const whirl = (i, S, e) => { const a = i * 2.4 + time * .25 + e * 2.4, l = S * (.1 + .24 * ((i * .618) % 1)); return [Math.cos(a) * l * 1.25, S * (.2 * Math.sin(i * 1.9 + time * .3 + e * 1.8) + .02), Math.sin(a) * l, S * (.05 + .062 * ((i * .37 + .2) % 1))]; };
 
   /* the other version of a work: a wave of metal crosses the print and leaves it behind */
   function vary(it, on, dt) {
@@ -492,42 +534,42 @@ export function createStage(canvas, { stops, T, reduced, fine, floor, fail }) {
       if (reduced) dt = 0; time += dt;
       view = v.b < v.a ? { a: v.b, b: v.a, e: 1 - v.e } : v;        /* going back is the same road, the other way */
       if (reduced) view = { ...view, e: view.e < .5 ? 0 : 1 };
-      if (ready) birth = reduced ? 1 : Math.min(1, birth + dt / 3.6);
+      ready_ = ready; if (ready) birth = reduced ? 1 : Math.min(1, birth + dt / 3.8);
       let a = items[view.a], b = items[view.b], e = view.e;
-      /* at first there is only the sea; the mark rises out of it */
-      if (view.a === 0 && birth < 1) { if (e < .02) { b = a; e = mix(.36, 1, ease(birth)); } else birth = 1; }
+      /* at first there is only a handful of drops, that become the mark */
+      if (view.a === 0 && birth < 1) { if (e < .02) { b = a; e = mix(.4, 1, ease(birth)); } else birth = 1; }
       if (segA !== a.i || segB !== b.i) { segA = a.i; segB = b.i; sharpen(a); sharpen(b); }
       busy = Math.sin(Math.PI * clamp(e)); kick *= Math.exp(-dt * 1.5); stir += (kick - stir) * (1 - Math.exp(-dt * 7));
       const sway = fine || reduced ? 0 : 1; around.x = reduced ? 0 : sway ? .5 * Math.sin(time * .45) : mouse.x; around.y = reduced ? 0 : sway ? .3 * Math.cos(time * .37) : mouse.y;
-      const o = {}; VIEW.forEach((k) => { o[k] = mix(a.view[k], b.view[k], k === "sea" ? e : ease(e)); }); o.d *= 1 + .05 * busy;
+      const o = {}; VIEW.forEach((k) => { o[k] = mix(a.view[k], b.view[k], k === "sea" ? e : ease(e)); }); o.d *= 1 + .07 * busy;
       const S = Math.min(1, A * 1.3) * o.d / NEAR, cam = rot(-around.x * .13, Math.min(-.03, o.pitch + around.y * .05));
 
       if ((nextSpin -= dt) < 0) { spin = 0; nextSpin = 15; } spin += dt / 4.6;
       const own = (it, k) => it === hero ? rot(.42 * Math.sin(time * .42) - .12 + around.x * .22 + TAU * ease(spin) + k, .1 * Math.sin(time * .31))
         : it.work ? rot(it.view.yaw + .07 * Math.sin(time * .5) + around.x * .1 + k, .02 * Math.sin(time * .37)) : rot(it.view.yaw + .1 * Math.sin(time * .38) + around.x * .14 + k, .05 * Math.sin(time * .29) - .03);
-      const mA = own(a, ease(e) * .4), mB = a === b ? mA : own(b, -(1 - ease(e)) * .4);
-      if (a === b) { const q = own(a, -(1 - ease(e)) * .4); mA.splice(0, 9, ...q); }
+      const mA = own(a, ease(e) * .7), mB = a === b ? mA : own(b, -(1 - ease(e)) * .7);
+      if (a === b) { const q = own(a, -(1 - ease(e)) * .7); mA.splice(0, 9, ...q); }
       eye = { cam, d: o.d, sx: o.sx, sy: o.sy, m: { [a.i]: mA, [b.i]: mB } };
       items.forEach((it) => { if (it.work) vary(it, it === front() && busy < .1, dt); });
 
-      /* the pool swells as the one runs into it, and sinks as the other has come out */
-      const m = smooth(.04, .46, e) * smooth(.96, .54, e), still = smooth(.16, .02, e) + (a === b ? smooth(.9, 1, e) : smooth(.84, .98, e)), wide = Math.min(.62 * S, .56 * mix(a.w, b.w, ease(e)));
-      const D = new Float32Array(DRIPS * 4), L = new Float32Array(DRIPS * 2), it = e < .5 ? a : b;
-      threads.forEach((h, i) => { const q = run(h, it, it === a && a !== b ? mA : mB, still > 0 ? dt : 0, S); q[3] *= Math.min(1, still); if (i >= (it === hero ? 3 : DRIPS)) q[3] = 0; D.set(q.slice(0, 4), i * 4); L.set(q.slice(4), i * 2); });
+      const m = smooth(.14, .5, e) * smooth(.86, .5, e), D = new Float32Array(DROPS * 4);
+      heavy.forEach((h, i) => {
+        const it = e < .5 ? a : b, r = rest(h, it, it === a && a !== b ? mA : mB, dt, S), w = whirl(i, S, e); D.set(r.map((x, k) => mix(x, w[k], m)), i * 4);
+      });
       const ring = new Float32Array(16); rings.forEach((r, i) => { r.age += dt; ring.set([r.x, r.z, r.age, r.age < 4 ? r.amp : 0], i * 4); });
 
       /* everything the shaders want to know */
-      const goneA = a === b ? 1 : clamp(e / .5), goneB = 1 - clamp((e - .5) / .5), warm = 1 - mix(a.work ? 1 : 0, b.work ? 1 : 0, smooth(.2, .8, e)), Q = LEVELS[level];
+      const goneA = a === b ? 1 : clamp(e / .54), goneB = 1 - clamp((e - .46) / .54), warm = 1 - mix(a.work ? 1 : 0, b.work ? 1 : 0, smooth(.2, .8, e)), Q = LEVELS[level], still = a.work || b.work;
       const print = (it) => [it.wipe || 0, .017, over === it ? 1 : 0, 1], Z = (it, gone) => [it.deep, gone, it.seed, (it.work ? 0 : reduced ? 0 : .0045 * S) + stir * .03 * S * (it.work ? .3 : 1)];
       const slot = (it, n) => it.work ? it.slots[(it.cur + n) % it.slots.length] : null, pic = (s, k) => (s && s[k]) || G.blank;
       const U = {
         uRes: [RW, RH], uShift: [o.sx, o.sy], uD: o.d, uNear: NEAR, uSea: o.sea, uFade: [o.f0, o.f1], uS: S, uAsp: A, uTime: time % 1000, uE: smooth(.15, .85, e), uWarm: warm, uPan: [around.x * -.018, around.y * -.018], uVoid: VOID, uEmber: EMBER,
-        uCam: cam, uRA: flip(mA), uRB: flip(mB), uSA: a.S, uSB: b.S, uZA: Z(a, goneA), uZB: Z(b, a !== b && e <= 0 ? 1 : goneB), uPAk: print(a), uPBk: print(b), uK: S * mix(.034, .11, m), uBoil: .03 * S, uPool: [wide * mix(.5, 1, m), S * .125 * m + 1e-3, wide * mix(.2, .6, m), S * .17 * m],
+        uCam: cam, uRA: flip(mA), uRB: flip(mB), uSA: a.S, uSB: b.S, uZA: Z(a, goneA), uZB: Z(b, a !== b && e <= 0 ? 1 : goneB), uPAk: print(a), uPBk: print(b), uK: S * mix(.034, .1, m), uBoil: .035 * S,
         uSdfA: a.sdf || G.blank, uSdfB: b.sdf || G.blank, uPA: pic(slot(a, 0), "t"), uNA: pic(slot(a, 1), "t"), uPB: pic(slot(b, 0), "t"), uNB: pic(slot(b, 1), "t"), uGA: pic(slot(a, 0), "amb"), uHA: pic(slot(a, 1), "amb"), uGB: pic(slot(b, 0), "amb"), uHB: pic(slot(b, 1), "amb"),
         uKA: a.work ? [slot(a, 0).gain, 0] : [0, 1], uKB: b.work ? [slot(b, 0).gain, 0] : [0, 1], uFA: a.work ? [slot(a, 1).gain, ease(a.wipe || 0)] : [0, 0], uFB: b.work ? [slot(b, 1).gain, ease(b.wipe || 0)] : [0, 0],
-        uDip: m, uDrip: D, uStem: L, uRing: ring, uSteps: Q.steps, uSelf: Q.self, uWater: Q.water
+        uDrop: D, uRing: ring, uSteps: Q.steps, uSelf: Q.self, uWater: Q.water, uPx: 1 / (RH * NEAR), uRest: (still ? 2 : 4) / COUNT * (fine ? 1 : .6)
       };
-      draw(U); drawn = U;
+      draw(U, a, b, e); drawn = U;
 
       /* adapt */
       perf.acc += Math.max(dt, (performance.now() - t0) / 1000); perf.n++;
@@ -545,28 +587,34 @@ export function createStage(canvas, { stops, T, reduced, fine, floor, fail }) {
       over = it; return { key: it.key, x: cx, y: cy, work: it.work || null };
     },
     point(on) { if (!on) over = null; },
-    /* a click on the mark or on a title: a slow wave goes through it */
-    shock() { if (reduced) return; kick = 1; splash(0, .1, 1); const f = front(); if (f === hero && spin > 1) { spin = 0; nextSpin = 15; } },
+    /* a click on the mark or on a title: it shakes, and splashes */
+    shock() { if (reduced) return; kick = 1; splash(0, .1, 1.6); const f = front(); if (f === hero && spin > 1) { spin = 0; nextSpin = 15; } },
     redraw() { write(); layout(); },
     resize() {
       const p = portrait; W = innerWidth; H = innerHeight; A = W / H; portrait = A < 1;
       const k = Math.min(Math.min(devicePixelRatio || 1, 2), Math.sqrt(LEVELS[level].px / (W * H))); RW = Math.max(2, Math.round(W * k)); RH = Math.max(2, Math.round(H * k));
       canvas.width = RW; canvas.height = RH; if (p !== portrait) write(); layout(); frames();
-      if (drawn && G && G.ready) { Object.assign(drawn, { uRes: [RW, RH], uAsp: A }); draw(drawn); }      /* a new size wipes the canvas: never leave it empty */
+      if (drawn && G && G.ready) { Object.assign(drawn, { uRes: [RW, RH], uAsp: A, uPx: 1 / (RH * NEAR) }); draw(drawn, ...shown); }      /* a new size wipes the canvas: never leave it empty */
     }
   };
-  let dead = false;
-  function frames() { if (!G) return; ["main", "b1", "b2", "b3", "b4"].forEach((k) => drop(G[k])); G.main = target(RW, RH); const q = (n) => [Math.max(2, RW / n | 0), Math.max(2, RH / n | 0)]; G.b1 = target(...q(4)); G.b2 = target(...q(8)); G.b3 = target(...q(16)); G.b4 = target(...q(32)); }
+  let shown = [], dead = false;
+  function frames() { if (!G) return; ["main", "b1", "b2", "b3", "b4"].forEach((k) => drop(G[k])); G.main = target(RW, RH, true); const q = (n) => [Math.max(2, RW / n | 0), Math.max(2, RH / n | 0)]; G.b1 = target(...q(4)); G.b2 = target(...q(8)); G.b3 = target(...q(16)); G.b4 = target(...q(32)); }
   function screen(t) { gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.f : null); gl.viewport(0, 0, t ? t.w : RW, t ? t.h : RH); gl.bindVertexArray(G.empty); }
-  function draw(U) {
-    gl.disable(gl.BLEND);
+  function draw(U, a, b, e) {
+    shown = [a, b, e];
+    gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); gl.depthMask(true);
     screen(G.main); use(G.body, U); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.depthFunc(gl.LESS); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    use(G.spray, { ...U, uE: e }); gl.bindVertexArray(G.vao);
+    [[G.quad, 2, 0], [a.buf, 3, 1], [b.buf, 3, 1], [G.seeds, 4, 1]].forEach(([buf, n, div], i) => { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(i, div); });
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, COUNT);
+    gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     [[G.main, G.b1, 1.2], [G.b1, G.b2, 0], [G.b2, G.b3, 0], [G.b3, G.b4, 0]].forEach(([s, t, cut]) => { screen(t); use(G.down, { uT: s.t, uCut: cut }); gl.drawArrays(gl.TRIANGLES, 0, 3); });
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); [[G.b4, G.b3], [G.b3, G.b2], [G.b2, G.b1]].forEach(([s, t]) => { screen(t); use(G.up, { uT: s.t, uCut: 1 }); gl.drawArrays(gl.TRIANGLES, 0, 3); }); gl.disable(gl.BLEND);
     screen(null); use(G.out, { uT: G.main.t, uB1: G.b1.t, uBloom: .15 }); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); G = null; });
-  canvas.addEventListener("webglcontextrestored", () => { items.forEach((it) => { it.sdf = null; }); build(); frames(); });
+  canvas.addEventListener("webglcontextrestored", () => { items.forEach((it) => { it.sdf = it.buf = null; }); build(); frames(); });
 
   write(); build(); R.resize();
   items.forEach((it) => { if (it.work) it.slots.forEach((s) => load(s, s.url)); });
