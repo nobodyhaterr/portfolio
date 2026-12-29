@@ -165,7 +165,7 @@ function slices({ outer, holes }, n, scale, D) {
 const NOISE = "float grain(){ return (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.; }";
 const BG_VS = "varying vec2 vP; void main(){ vP = position.xy; gl_Position = vec4(position.xy, 1., 1.); }";
 const BG_FS = `
-  varying vec2 vP; uniform sampler2D uGA, uGB; uniform vec2 uKA, uKB, uPan; uniform vec3 uVoid, uEmber; uniform float uAsp, uE, uTime;
+  varying vec2 vP; uniform sampler2D uGA, uGB, uHA, uHB; uniform vec2 uKA, uKB, uFA, uFB, uPan; uniform vec3 uVoid, uEmber; uniform float uAsp, uE, uTime;
   ${NOISE}
   /* a small image stretched over the whole screen: cubic B-spline, so no texel ever shows */
   vec3 soft(sampler2D t, vec2 uv){
@@ -188,8 +188,10 @@ const BG_FS = `
     c *= mix(.3, 1., smoothstep(-1.2, .1, vP.y + .35 * vP.x));              /* and stays low behind the caption */
     return uVoid * .6 + c;
   }
+  /* f: the other version of the piece, coming with the turn of the board. x: its light, y: how far */
+  vec3 both(sampler2D t, sampler2D o, vec2 k, vec2 f){ vec3 c = scene(t, k); return f.y > 0. ? mix(c, scene(o, vec2(f.x, 0.)), f.y) : c; }
   void main(){
-    gl_FragColor = vec4(mix(scene(uGA, uKA), scene(uGB, uKB), uE), 1.);
+    gl_FragColor = vec4(mix(both(uGA, uHA, uKA, uFA), both(uGB, uHB, uKB, uFB), uE), 1.);
     #include <colorspace_fragment>
     gl_FragColor.rgb += grain();
   }`;
@@ -273,7 +275,7 @@ export function createStage(canvas, { stops, T, reduced, fine, floor }) {
   }
 
   /* ---------- behind everything, and the floor ---------- */
-  const bg = { uGA: { value: blank }, uGB: { value: blank }, uKA: { value: new Vector2(0, 1) }, uKB: { value: new Vector2(0, 1) }, uPan: { value: new Vector2() }, uVoid: { value: void_ }, uEmber: { value: ember }, uAsp: { value: 1 }, uE: { value: 0 }, uTime: { value: 0 } };
+  const bg = { uGA: { value: blank }, uGB: { value: blank }, uHA: { value: blank }, uHB: { value: blank }, uFA: { value: new Vector2() }, uFB: { value: new Vector2() }, uKA: { value: new Vector2(0, 1) }, uKB: { value: new Vector2(0, 1) }, uPan: { value: new Vector2() }, uVoid: { value: void_ }, uEmber: { value: ember }, uAsp: { value: 1 }, uE: { value: 0 }, uTime: { value: 0 } };
   const back = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({ uniforms: bg, vertexShader: BG_VS, fragmentShader: BG_FS, depthTest: false, depthWrite: false, fog: false }));
   back.frustumCulled = false; back.renderOrder = -2; scene.add(back);
   const mirror = new WebGLRenderTarget(4, 4, { type: HalfFloatType });
@@ -387,7 +389,7 @@ export function createStage(canvas, { stops, T, reduced, fine, floor }) {
   /* from one view to the next: a walk between neighbours, over what is in the way; a flight when it is far */
   function look(v) {
     const a = items[v.a], b = items[v.b], e = v.e, o = {}, arc = Math.sin(Math.PI * clamp(e));
-    VIEW.forEach((k) => { o[k] = mix(a.view[k], b.view[k], e); });
+    VIEW.forEach((k) => { o[k] = mix(a.view[k], b.view[k], k === "air" && a === hero ? smooth(0, .3, e) : e); });
     const far = Math.abs(a.view.z - b.view.z), over = v.b - v.a > 1 ? clamp(far * .16, .9, 2.6) : !a.work ? a === hero ? 1.5 : 1.05 : b.work ? .1 : .3;
     const yaw = o.yaw - around.x * .16, pitch = Math.min(-.02, o.pitch + around.y * .07) - arc * over * .16;
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -416,7 +418,7 @@ export function createStage(canvas, { stops, T, reduced, fine, floor }) {
   }
   /* a title: letters fall, bounce, settle; now and then a wave runs through them; behind you they are knocked over */
   function moveTitle(it, dt, pos) {
-    const on = pos > it.i - .52, gone = pos > it.i + .05;
+    const on = pos > it.i - .9, gone = pos > it.i + .05;
     it.tin = clamp(it.tin + (on ? dt : -dt * 2.4), 0, 9); it.tout = clamp(it.tout + (gone ? dt : -dt * 1.8), 0, 2.4);
     if (reduced) { it.letters.forEach((l) => { l.m.visible = on; l.m.position.set(l.x, l.y, 0); }); return; }
     if (it.tin < 2.6 || it.tout > 0) it.wave = 0; else it.wave = (it.wave || 0) + dt;
@@ -513,7 +515,11 @@ export function createStage(canvas, { stops, T, reduced, fine, floor }) {
       key.target.position.set(o.x * .5, 0, o.z - .6); key.position.set(o.x * .5 - 3.6, 5.6, o.z + 5.2);
       rim.target.position.copy(key.target.position); rim.position.set(o.x * .5 + 4.4, 2.6, o.z - 4.2);
       bg.uTime.value = time % 3600; bg.uE.value = smooth(.15, .85, e); bg.uPan.value.set(around.x, around.y).multiplyScalar(-.018);
-      [[a, "A"], [b, "B"]].forEach(([it, k]) => { const s = it.work && it.slots[it.flip < .5 || it.flip >= 1 ? it.cur : (it.cur + 1) % it.slots.length]; bg["uG" + k].value = s ? s.amb : blank; bg["uK" + k].value.set(s ? s.gain : 0, s ? 0 : 1); far[k].copy(s ? s.tone : dusk); });
+      [[a, "A"], [b, "B"]].forEach(([it, k]) => {
+        const s = it.work && it.slots[it.cur], n = it.work && it.slots[(it.cur + 1) % it.slots.length], f = it.work && it.flip < 1 ? smooth(.25, .85, it.flip) : 0;
+        bg["uG" + k].value = s ? s.amb : blank; bg["uK" + k].value.set(s ? s.gain : 0, s ? 0 : 1); bg["uH" + k].value = n ? n.amb : blank; bg["uF" + k].value.set(n ? n.gain : 0, f);
+        far[k].copy(s ? s.tone : dusk); if (f) far[k].lerp(n.tone, f);
+      });
       fog.color.lerpColors(far.A, far.B, bg.uE.value);
       fl.uAt.value.set(o.x, o.z - .1); fl.uPool.value = o.d * .95; fl.uLit.value.setRGB(mix(.03, .07, warm), mix(.03, .013, warm), mix(.032, .007, warm)); fl.uShine.value = mix(.3, .42, warm);
 
