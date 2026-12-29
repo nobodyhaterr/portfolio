@@ -1,6 +1,6 @@
 /* NOBODYHATERR® — the page.
    One fixed WebGL canvas (assets/stage.js); the page scroll moves from one piece to the next.
-   Content lives in assets/content.js. No build step: three.js is vendored in assets/vendor. */
+   Content lives in assets/content.js. No build step, no library. */
 import { createStage } from "./stage.js";
 
 const S = window.SITE, STR = window.STR;
@@ -89,6 +89,7 @@ let gl = null;
 try {
   gl = createStage(canvas, {
     stops, T, reduced: RM.matches, fine: FINE.matches,
+    fail: () => root.classList.add("no-gl"),
     floor: (key) => { const p = panels.find(({ i }) => i === stopOf(key)); return p ? p.el.offsetTop : 0; }
   });
 } catch (e) { console.warn(e); root.classList.add("no-gl"); }
