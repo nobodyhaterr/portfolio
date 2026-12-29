@@ -64,22 +64,12 @@ const caps = stops.filter((s) => s.w).map((s) => {
 });
 function renderCaps() {
   caps.forEach(({ el, w }) => {
-    el.innerHTML = `<p class="cap__n"><b>${pad(w.wallNo)}</b> / ${pad(hung.length)}</p>
+    el.innerHTML = `<a class="cap__a" href="#/${w.slug}" data-open="${w.no}">
       <h3 class="cap__t">${esc(w.d.title)}</h3>
-      <p class="cap__m">${esc(catOf(w))} · ${esc(w.d.year)}</p>
-      <a class="btn btn--ghost cap__a" href="#/${w.slug}" data-open="${w.no}"><span>${T(w.motion ? "cap.watch" : "cap.view")}</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>`;
+      <p class="cap__m">${esc(catOf(w))}, ${esc(w.d.year)}</p>
+      <span class="cap__go"><span>${T(w.motion ? "cap.watch" : "cap.view")}</span><svg aria-hidden="true"><use href="#arrow"/></svg></span></a>`;
   });
 }
-const dots = $("#prog-dots");
-stops.forEach((s, i) => {
-  if (i === 0) return;
-  const b = document.createElement("button");
-  b.type = "button"; b.dataset.go = i;
-  b.setAttribute("aria-label", s.w ? s.w.d.title : s.key);
-  dots.appendChild(b);
-});
-$("#prog-t").textContent = pad(N - 1);
-
 /* ============================================================== WebGL */
 const state = {
   s: 0, sT: 0, vh: innerHeight, mouse: { x: 0, y: 0 }, mouseS: { x: 0, y: 0 }, hover: null,
@@ -154,9 +144,8 @@ function readScroll() {
   state.sT = clamp(y / state.vh, 0, N - 1);
   /* fade the stage out while the index slides over it */
   state.fade = state.jump ? 0 : clamp((y - endY - vh * .08) / (vh * .62));
-  state.visible = state.fade < 1;
-  canvas.style.opacity = String(1 - state.fade);
-  bar.classList.toggle("is-solid", y > endY + vh * .5);
+  state.visible = y < endY + vh * (TAIL + .02);
+  canvas.style.visibility = state.visible ? "" : "hidden";        /* until the index covers it */
 }
 
 /* ================================================================== HUD */
@@ -174,8 +163,7 @@ function updateHud() {
   const cur = Math.round(s);
   if (cur !== lastStop) {
     lastStop = cur;
-    $("#prog-n").textContent = pad(cur);
-    $$("button", dots).forEach((b) => b.setAttribute("aria-current", String(+b.dataset.go === cur)));
+    $$("#prog button").forEach((b) => { const i = cur + +b.dataset.step; b.disabled = i < 0 || i > N - 1; });
     navCurrent();
   }
   $("#prog").classList.toggle("on", s > .5 && state.fade < .2);
@@ -230,6 +218,8 @@ function go(i) {
   scrollTo({ top, behavior: "instant" });
 }
 document.addEventListener("click", (e) => {
+  const st = e.target.closest("[data-step]");
+  if (st) { go(clamp(here() + +st.dataset.step, 0, N - 1)); return; }
   const g = e.target.closest("[data-go]");
   if (g) {
     e.preventDefault();
@@ -271,100 +261,67 @@ function navCurrent() {
 /* ================================================================= index */
 function renderIndex() {
   $("#ix").innerHTML = listed.map((w) => `
-    <a class="ix__row" role="listitem" href="#/${w.slug}" data-open="${w.no}" data-peek="${esc(w.tex[0] || "")}">
+    <a class="ix__row" role="listitem" href="#/${w.slug}" data-open="${w.no}">
       <img class="ix__thumb" src="${esc(w.tex[0] || "")}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
-      <span class="ix__n">${pad(w.ixNo)}</span>
       <span class="ix__t">${esc(w.d.title)}</span>
-      <span class="ix__c">${esc(catOf(w))}</span>
-      <span class="ix__y">${esc(w.d.year)}</span>
-      <svg aria-hidden="true"><use href="#arrow"/></svg>
+      <span class="ix__c">${esc(catOf(w))}, ${esc(w.d.year)}</span>
     </a>`).join("");
-  renderViewer();
-}
-/* the viewer beside the list: every piece is stacked in it, decoded ahead of time; hovering (or focusing)
-   a row just lifts the matching image, so it is always there at once */
-const ixSrc = (w) => w.motion ? w.tex[0] : `assets/${w.d.slides[0].src}.webp`;
-function renderViewer() {
-  const fr = $(".ixv__frame");
-  if (!fr) return;
-  if (!fr.dataset.built) {
-    fr.innerHTML = listed.map((w) => `<img alt="" data-no="${w.no}" decoding="async" data-src="${esc(ixSrc(w))}" src="${esc(w.tex[0] || "")}">`).join("");
-    fr.dataset.built = "1";
-  }
   state.ixCur = null;
-  ixShow($(".ix__row", $("#ix")));
+  ixShow($(".ix__row"));
 }
-function ixLoad() {
-  /* swap the small thumbnails (already cached by the wall) for the full images, and decode them now */
-  $$(".ixv__frame img[data-src]").forEach((im) => {
-    const big = new Image(); big.decoding = "async"; big.src = im.dataset.src;
-    (big.decode ? big.decode() : Promise.resolve()).then(() => { im.src = big.src; }, () => {});
-    im.removeAttribute("data-src");
-  });
+/* pictures never fade: they come into focus the way a pixel would, coarse first */
+const STEPS = [10, 18, 34, 70, 0];
+const tiny = document.createElement("canvas"), tctx = tiny.getContext("2d");
+function resolve(cv, img, paint) {
+  clearTimeout(cv._t);
+  const x = cv.getContext("2d"), W = cv.width, H = cv.height, k = Math.min(W / img.naturalWidth, H / img.naturalHeight);
+  const w = img.naturalWidth * k, h = img.naturalHeight * k, l = (W - w) / 2, t = (H - h) / 2;
+  let i = RM.matches ? STEPS.length - 1 : 0;
+  const step = () => {
+    const n = STEPS[i++];
+    x.clearRect(0, 0, W, H); x.imageSmoothingEnabled = !n; x.imageSmoothingQuality = "high";
+    if (n) { tiny.width = n; tiny.height = Math.max(1, Math.round(n * h / w)); tctx.imageSmoothingQuality = "high"; tctx.drawImage(img, 0, 0, tiny.width, tiny.height); x.drawImage(tiny, l, t, w, h); }
+    else x.drawImage(img, l, t, w, h);
+    if (i < STEPS.length) cv._t = setTimeout(step, 60); else if (paint) paint();
+  };
+  step();
+}
+/* the viewer beside the list shows the piece the pointer (or the keyboard) is on */
+const ixSrc = (w) => w.motion ? w.tex[0] : `assets/${w.d.slides[0].src}.webp`;
+function picture(w) {
+  if (!w.big) { const im = w.big = new Image(); im.decoding = "async"; im.src = ixSrc(w); }
+  return w.big;
 }
 function ixShow(r) {
   if (!r || r === state.ixCur) return;
   state.ixCur = r;
-  $$(".ix__row", $("#ix")).forEach((x) => x.classList.toggle("is-on", x === r));
-  const w = works[+r.dataset.open - 1];
-  $("#ixv-n").textContent = pad(w.ixNo);
-  $("#ixv-t").textContent = w.d.title;
-  $("#ixv-m").textContent = `${catOf(w)} · ${w.d.year}`;
-  $$(".ixv__frame img").forEach((im) => im.classList.toggle("on", +im.dataset.no === w.no));
+  $$(".ix__row").forEach((x) => x.classList.toggle("is-on", x === r));
+  if (!state.ixNear) return;
+  const im = picture(works[+r.dataset.open - 1]);
+  (im.decode ? im.decode() : Promise.resolve()).then(() => { if (state.ixCur === r) resolve($("#ixv-c"), im); }, () => {});
 }
 (() => {
-  const ix = $("#ix");
-  ix.addEventListener("pointerover", (e) => ixShow(e.target.closest(".ix__row")));
-  ix.addEventListener("pointermove", (e) => ixShow(e.target.closest(".ix__row")));
-  ix.addEventListener("focusin", (e) => ixShow(e.target.closest(".ix__row")));
-  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { ixLoad(); io.disconnect(); } }, { rootMargin: "150% 0px" });
+  const ix = $("#ix"), on = (e) => ixShow(e.target.closest(".ix__row"));
+  ["pointerover", "focusin"].forEach((n) => ix.addEventListener(n, on));
+  const io = new IntersectionObserver((es) => {
+    if (!es.some((e) => e.isIntersecting)) return;
+    io.disconnect(); state.ixNear = true;
+    if (matchMedia("(min-width: 901px)").matches) listed.forEach(picture);
+    const r = state.ixCur; state.ixCur = null; ixShow(r);
+  }, { rootMargin: "100% 0px" });
   io.observe($("#index"));
 })();
 
-/* ============================================================ statement */
-const stEl = $("#statement");
-let words = [];
-function renderStatement() {
-  stEl.innerHTML = T("about.statement").split(" ").map((w) => `<span class="w">${esc(w)}</span>`).join(" ");
-  words = $$(".w", stEl);
-  stEl.setAttribute("aria-label", T("about.statement"));
-}
-function statementScroll() {
-  const r = stEl.getBoundingClientRect(), vh = innerHeight;
-  if (r.bottom < 0 || r.top > vh) return;
-  const p = clamp((vh * .82 - r.top) / (r.height + vh * .25));
-  const n = words.length;
-  words.forEach((w, i) => w.style.setProperty("--o", RM.matches ? 1 : clamp(.16 + (p * n * 1.15 - i) * .5, .16, 1).toFixed(3)));
-}
-addEventListener("scroll", statementScroll, { passive: true });
-
 /* ================================================================ about */
-function renderAcc() {
-  const seen = $$("#acc details.in").length;
-  $("#acc").innerHTML = [0, 1, 2, 3, 4, 5].map((i) => `<details${i === 0 ? " open" : ""} class="${[i === 0 && "is-open", i < seen && "in"].filter(Boolean).join(" ")}"><summary><span class="acc__n">${pad(i + 1)}</span><span class="acc__t"><span>${esc(T(`d${i}.t`))}</span></span></summary><p>${esc(T(`d${i}.p`))}</p></details>`).join("");
-  $$("#acc details:not(.in)").forEach((d) => accIO.observe(d));
+function renderAbout() {
+  $("#statement").innerHTML = esc(T("about.statement")).replace(/\b(grain|distorsion|distortion|glitch)\b/g, "<mark>$1</mark>");
+  const on = state.disc || 0;
+  $("#disc").innerHTML = [0, 1, 2, 3, 4, 5].map((i) => `<button type="button" id="d${i}" aria-expanded="${i === on}" aria-controls="dp${i}" data-disc="${i}">${esc(T(`d${i}.t`))}</button><p id="dp${i}" role="region" aria-labelledby="d${i}"${i === on ? "" : " hidden"}>${esc(T(`d${i}.p`))}</p>`).join("");
 }
-
-/* one discipline open at a time: the open one slides shut while the chosen one slides open */
-function accSlide(d, open) {
-  const from = d.offsetHeight;                 /* mid-slide, this is the animated height */
-  if (d._a) { d._a.onfinish = null; d._a.cancel(); d._a = null; }
-  d.classList.toggle("is-open", open);
-  const sum = d.querySelector("summary");
-  if (open) d.open = true;
-  const to = open ? d.offsetHeight : sum.offsetHeight;
-  if (RM.matches || from === to) { if (!open) d.open = false; return; }
-  d.style.overflow = "clip";
-  const a = d.animate({ height: [`${from}px`, `${to}px`] }, { duration: open ? 700 : 560, easing: "cubic-bezier(.22, 1, .36, 1)" });
-  d._a = a;
-  a.onfinish = () => { d._a = null; d.style.overflow = ""; if (!open) d.open = false; };
-}
-$("#acc").addEventListener("click", (e) => {
-  const sum = e.target.closest("summary"); if (!sum) return;
-  e.preventDefault();
-  const d = sum.parentElement, open = !d.classList.contains("is-open");
-  if (open) $$("#acc details.is-open").forEach((o) => { if (o !== d) accSlide(o, false); });
-  accSlide(d, open);
+$("#disc").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-disc]"); if (!b) return;
+  state.disc = +b.dataset.disc;
+  $$("#disc button").forEach((x) => { const o = x === b; x.setAttribute("aria-expanded", String(o)); x.nextElementSibling.hidden = !o; });
 });
 
 /* ================================================================ sheet */
@@ -382,37 +339,49 @@ function buildSheet(w) {
   ].map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("") +
     (d.credits || []).map((c) => `<div class="wide"><dt>${esc(loc(c.label))}</dt><dd>${esc(c.value)}</dd></div>`).join("");
   const links = [];
-  if (d.ig) links.push(`<a class="btn btn--ghost" href="${esc(d.ig)}" target="_blank" rel="noopener"><span>${T("p.ig")}</span><span class="sr"> (${T("p.new")})</span><svg aria-hidden="true"><use href="#arrow-ne"/></svg></a>`);
-  if (w.kind === "v") links.push(`<a class="btn btn--ghost" id="sh-yt" href="https://www.youtube.com/watch?v=${esc(d.yt[0])}" target="_blank" rel="noopener"><span>${T("p.watch")}</span><span class="sr"> (${T("p.new")})</span><svg aria-hidden="true"><use href="#arrow-ne"/></svg></a>`);
-  if (d.article) links.push(`<a class="btn btn--ghost" href="${esc(d.article.url)}" target="_blank" rel="noopener"><span>${esc(loc(d.article.label))}</span><span class="sr"> (${T("p.new")})</span><svg aria-hidden="true"><use href="#arrow-ne"/></svg></a>`);
+  if (d.ig) links.push(`<a class="btn btn--line" href="${esc(d.ig)}" target="_blank" rel="noopener"><span>${T("p.ig")}</span><span class="sr"> (${T("p.new")})</span><svg aria-hidden="true"><use href="#arrow-ne"/></svg></a>`);
+  if (w.kind === "v") links.push(`<a class="btn btn--line" id="sh-yt" href="https://www.youtube.com/watch?v=${esc(d.yt[0])}" target="_blank" rel="noopener"><span>${T("p.watch")}</span><span class="sr"> (${T("p.new")})</span><svg aria-hidden="true"><use href="#arrow-ne"/></svg></a>`);
+  if (d.article) links.push(`<a class="btn btn--line" href="${esc(d.article.url)}" target="_blank" rel="noopener"><span>${esc(loc(d.article.label))}</span><span class="sr"> (${T("p.new")})</span><svg aria-hidden="true"><use href="#arrow-ne"/></svg></a>`);
   const view = w.kind === "v"
     ? `<div class="sh__view sh__view--video" id="sh-view"><img id="sh-img" src="${esc(sl[0].full)}" alt=""><button class="sh__play" type="button" id="sh-play" aria-label="${T("p.play")}"><svg aria-hidden="true"><use href="#play"/></svg></button></div>`
     : `<div class="sh__view" id="sh-view"><img id="sh-img" src="${esc(sl[0] ? sl[0].full : "")}" alt="${esc(sl[0] ? sl[0].alt : "")}"></div>`;
   const thumbs = sl.length > 1 ? `<div class="sh__thumbs" role="group" aria-label="${T("p.var")}">${sl.map((s, i) => `<button type="button" data-slide="${i}" aria-label="${T("p.var1")} ${i + 1} ${T("p.of")} ${sl.length}" aria-current="${i === 0}"><img src="${esc(s.thumb)}" alt="" loading="lazy"></button>`).join("")}</div>` : "";
   sin.innerHTML = `
-    <button class="btn btn--ghost sh__close" type="button" data-close><svg aria-hidden="true"><use href="#close"/></svg><span>${T("p.close")}</span></button>
+    <button class="btn btn--line sh__close" type="button" data-close><svg aria-hidden="true"><use href="#close"/></svg><span>${T("p.close")}</span></button>
     <article class="sh">
       <div class="sh__media">${view}${thumbs}</div>
       <div class="sh__body">
-        <p class="sh__n"><b>${esc(catOf(w))}</b> · ${esc(d.year)}</p>
         <h2 class="sh__title" id="sh-title">${esc(d.title)}</h2>
         <dl class="sh__meta">${meta}</dl>
         <div class="sh__desc">${loc(d.desc).map((p) => `<p>${esc(p)}</p>`).join("")}</div>
         ${links.length ? `<div class="sh__links">${links.join("")}</div>` : ""}
         <nav class="sh__nav" aria-label="${T("p.dialog")}">
-          <a href="#/${prev.slug}" data-swap="${prev.no}"><small>← ${T("p.prev")}</small><span>${esc(prev.d.title)}</span></a>
-          <a href="#/${next.slug}" data-swap="${next.no}"><small>${T("p.next")} →</small><span>${esc(next.d.title)}</span></a>
+          <a href="#/${prev.slug}" data-swap="${prev.no}"><small>${T("p.prev")}</small><span>${esc(prev.d.title)}</span></a>
+          <a href="#/${next.slug}" data-swap="${next.no}"><small>${T("p.next")}</small><span>${esc(next.d.title)}</span></a>
         </nav>
       </div>
     </article>`;
   sheet.setAttribute("aria-label", d.title);
   slideI = 0;
   const img = $("#sh-img", sin);
+  focus(img);
   img.addEventListener("error", () => {
     if (w.kind === "v") return;
     $("#sh-view", sin).innerHTML = `<div class="sh__soon"><svg viewBox="0 0 420 562" aria-hidden="true"><use href="#mark"/></svg><span>${T("p.soon")}</span></div>`;
     const th = $(".sh__thumbs", sin); if (th) th.remove();
   }, { once: true });
+}
+/* the same coarse-to-fine arrival, laid over the real image while it lasts */
+function focus(img) {
+  if (RM.matches || !img) return;
+  const src = img.src; img.style.opacity = "0";
+  (img.decode ? img.decode() : Promise.resolve()).then(() => {
+    if (img.src !== src || !img.isConnected) return;
+    const old = img.parentElement.querySelector("canvas"); if (old) { clearTimeout(old._t); old.remove(); }
+    const cv = document.createElement("canvas"); cv.width = img.clientWidth || 1; cv.height = img.clientHeight || 1;
+    cv.style.cssText = `position:absolute;left:${img.offsetLeft}px;top:${img.offsetTop}px;width:${cv.width}px;height:${cv.height}px;pointer-events:none`;
+    img.after(cv); resolve(cv, img, () => { img.style.opacity = ""; cv.remove(); });
+  }, () => { img.style.opacity = ""; });
 }
 function setSlide(i) {
   const sl = slidesOf(cur); if (!sl.length) return;
@@ -420,8 +389,7 @@ function setSlide(i) {
   const img = $("#sh-img", sin), s = sl[slideI];
   const fr = $("iframe", sin); if (fr) { fr.remove(); }
   if (img) {
-    img.classList.add("swap");
-    setTimeout(() => { img.src = s.full; img.alt = cur.kind === "v" ? "" : s.alt; img.classList.remove("swap"); }, RM.matches ? 0 : 180);
+    img.src = s.full; img.alt = cur.kind === "v" ? "" : s.alt; focus(img);
   }
   const play = $("#sh-play", sin); if (play) play.hidden = false;
   const yt = $("#sh-yt", sin); if (yt && s.yt) yt.href = "https://www.youtube.com/watch?v=" + s.yt;
@@ -523,18 +491,7 @@ addEventListener("popstate", route);
   });
 })();
 
-/* =============================================================== reveal */
-const rvIO = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); rvIO.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px" });
-$$(".rv").forEach((el) => rvIO.observe(el));
-/* disciplines: each row draws its line, then its number and title rise, one after another */
-const accIO = new IntersectionObserver((es) => {
-  es.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top).forEach((e, k) => {
-    const d = e.target;
-    d.style.setProperty("--d", `${k * 110}ms`);
-    d.classList.add("in", "rev"); accIO.unobserve(d);
-    setTimeout(() => { d.classList.remove("rev"); d.style.removeProperty("--d"); }, 1800 + k * 110);   /* opening and closing stay immediate */
-  });
-}, { rootMargin: "0px 0px -10% 0px" });
+/* ============================================================ where we are */
 io2 = new IntersectionObserver((es) => {
   es.forEach((e) => { if (e.isIntersecting) inSec = e.target.id; else if (inSec === e.target.id) inSec = null; });
   navCurrent();
@@ -544,8 +501,7 @@ secs.forEach((s) => io2.observe(s));
 /* ================================================================ lang */
 function applyLang() {
   root.lang = LANG;
-  applyI18n(); renderCaps(); renderIndex(); renderStatement(); renderAcc(); statementScroll();
-  $$("button", dots).forEach((b) => { const s = stops[+b.dataset.go]; b.setAttribute("aria-label", s.w ? s.w.d.title : T(s.key === "intro" ? "wall.title" : s.key === "motion" ? "motion.title" : "contact.kicker")); });
+  applyI18n(); renderCaps(); renderIndex(); renderAbout();
   if (gl) gl.redraw();
   if (state.sheet && cur) { const i = slideI; buildSheet(cur); setSlide(i); }
 }
@@ -566,7 +522,7 @@ addEventListener("resize", fitWord);
 applyLang();
 readScroll(); state.s = state.sT;
 route();
-const fontsReady = document.fonts ? document.fonts.load('800 100px "Archivo"').catch(() => {}) : Promise.resolve();
+const fontsReady = document.fonts ? Promise.all([document.fonts.load(`100px "Jersey 10"`), document.fonts.load(`400 16px Archivo`)]).catch(() => {}) : Promise.resolve();
 fontsReady.then(() => { fitWord(); if (gl) gl.redraw(); });
 requestAnimationFrame(frame);
 

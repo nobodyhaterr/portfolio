@@ -6,7 +6,7 @@
 <title>nobodyhaterr - Graphic designer</title>
 <meta name="description" content="NOBODYHATERR® is an independent graphic designer: visual experiments, art direction, covers, posters and motion. Every piece, pixel by pixel.">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#09090a">
+<meta name="theme-color" content="#ff6a3d">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="canonical" href="https://nobodyhaterr.dev/">
 <meta property="og:title" content="nobodyhaterr - Graphic designer">
@@ -25,7 +25,7 @@
 <meta name="twitter:image" content="https://nobodyhaterr.dev/og-image.png">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="modulepreload" href="assets/archivo-3d.js">
+<link rel="preload" href="assets/jersey10.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="modulepreload" href="assets/stage.js">
 <link rel="stylesheet" href="assets/site.css">
 <script>document.documentElement.classList.add("js");</script>
@@ -36,30 +36,25 @@
   <symbol id="mark" viewBox="0 0 420 562">
     <path fill="currentColor" fill-rule="evenodd" d="M0 0H278V70A72 72 0 0 0 350 142H420V420H208A72 72 0 0 0 136 492V562H0V425H68.5A73.5 73.5 0 0 0 68.5 278H0Z M136 136H210A74 74 0 0 1 284 210V283H210A74 74 0 0 1 136 209Z"/>
   </symbol>
-  <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="arrow-ne" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
-  <symbol id="play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
+  <symbol id="arrow" viewBox="0 0 8 7"><path fill="currentColor" shape-rendering="crispEdges" d="M3 0h2v1H3zM4 1h2v1H4zM5 2h2v1H5zM0 3h8v1H0zM5 4h2v1H5zM4 5h2v1H4zM3 6h2v1H3z"/></symbol>
+  <symbol id="arrow-ne" viewBox="0 0 7 7"><path fill="currentColor" shape-rendering="crispEdges" d="M1 0h6v6H6V2H5v1H4v1H3v1H2v1H1v1H0V6h1V5h1V4h1V3h1V2h1V1H1z"/></symbol>
+  <symbol id="close" viewBox="0 0 7 7"><path fill="currentColor" shape-rendering="crispEdges" d="M0 0h1v1H0zM6 0h1v1H6zM1 1h1v1H1zM5 1h1v1H5zM2 2h1v1H2zM4 2h1v1H4zM3 3h1v1H3zM2 4h1v1H2zM4 4h1v1H4zM1 5h1v1H1zM5 5h1v1H5zM0 6h1v1H0zM6 6h1v1H6z"/></symbol>
+  <symbol id="play" viewBox="0 0 6 9"><path fill="currentColor" shape-rendering="crispEdges" d="M0 0h1v1h1v1h2v1h1v1h1v1H5v1H4v1H2v1H1v1H0z"/></symbol>
 </svg>
 
 <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
 
 <!-- WebGL stage: fixed behind everything, driven by the scroll position -->
 <canvas class="gl" id="gl" aria-hidden="true"></canvas>
-<div class="grain" aria-hidden="true"></div>
 
 
 <header class="bar" id="bar">
-  <a class="brand" href="#top" data-go="0" data-i18n-attr="aria-label:home.label" aria-label="NOBODYHATERR — back to the start">
-    <svg class="brand__mark" viewBox="0 0 420 562" aria-hidden="true"><use href="#mark"/></svg>
+  <a class="brand" href="#top" data-go="0" data-i18n-attr="aria-label:home.label" aria-label="NOBODYHATERR, back to the start">
+    <svg viewBox="0 0 420 562" aria-hidden="true"><use href="#mark"/></svg>
   </a>
   <nav class="nav" aria-label="Main" data-i18n-attr="aria-label:nav.label">
     <a href="#work" data-go="work" data-i18n="nav.work">Work</a>
     <a href="#motion" data-go="motion" data-i18n="nav.motion">Motion</a>
-    <a href="#index" data-i18n="nav.index">Index</a>
-    <a class="nav__mark" href="#top" data-go="0" data-i18n-attr="aria-label:home.label" aria-label="NOBODYHATERR — back to the start">
-      <svg class="brand__mark" viewBox="0 0 420 562" aria-hidden="true"><use href="#mark"/></svg>
-    </a>
     <a href="#about" data-i18n="nav.about">About</a>
     <a href="#contact" data-i18n="nav.contact">Contact</a>
   </nav>
@@ -72,33 +67,30 @@
     <div class="hud" id="hud">
       <svg class="hero__fallback" viewBox="0 0 420 562" aria-hidden="true"><use href="#mark"/></svg>
       <div class="panel panel--hero" data-stop="hero">
-        <p class="kicker" data-i18n="hero.kicker">Independent graphic designer</p>
-        <h1 class="hero__title" id="h1"><span class="sr">NOBODYHATERR® — </span><span data-i18n-html="hero.title">Graphic design &amp;<br>visual experimentation.</span></h1>
-        <div class="hero__acts">
-          <a class="btn btn--ghost hero__cta" href="#contact"><span data-i18n="hero.cta">Get in touch</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
-          <a class="cue" href="#work" data-go="intro"><span data-i18n="hero.scroll">Scroll to lift the veil</span><i aria-hidden="true"></i></a>
+        <h1 class="hero__title" id="h1"><span class="sr">NOBODYHATERR® </span><span data-i18n-html="hero.title">Graphic design &amp;<br>visual experimentation.</span></h1>
+        <div class="hero__side">
+          <p data-i18n="hero.kicker">Independent graphic designer</p>
+          <a class="cue" href="#work" data-go="intro"><span data-i18n="hero.scroll">Scroll to fly over the pixels</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+          <a class="btn" href="#contact"><span data-i18n="hero.cta">Get in touch</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
         </div>
       </div>
       <div class="panel panel--side" data-stop="intro" id="work">
-        <p class="kicker" data-i18n="wall.kicker">Selection · 2026</p>
         <h2 class="sr" data-i18n="wall.title">Selected works</h2>
-        <p class="sub" data-i18n="wall.sub" data-fill>…</p>
+        <p data-i18n="wall.sub" data-fill>…</p>
       </div>
       <div class="panel panel--side" data-stop="motion" id="motion">
-        <p class="kicker" data-i18n="motion.kicker">Live signal</p>
         <h2 class="sr" data-i18n="motion.title">Motion</h2>
-        <p class="sub" data-i18n="motion.sub">Audio-reactive visuals and clips, made in TouchDesigner.</p>
+        <p data-i18n="motion.sub">Audio-reactive visuals and clips, made in TouchDesigner.</p>
       </div>
       <div class="panel panel--next" data-stop="end">
         <h2 class="sr"><span data-i18n="end.t1">Got a</span> <span data-i18n="end.t2">project?</span></h2>
-        <a class="btn btn--ghost" href="#contact"><span data-i18n="hero.cta">Get in touch</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
-        <a class="cue cue--c" href="#index"><i aria-hidden="true"></i><span data-i18n="next.cue">Keep scrolling</span></a>
+        <a class="btn" href="#contact"><span data-i18n="hero.cta">Get in touch</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        <a class="cue" href="#index"><span data-i18n="next.cue">Keep scrolling</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
       <div id="caps"></div>
       <div class="prog" id="prog" role="group" data-i18n-attr="aria-label:prog.label" aria-label="Position among the works">
-        <span class="prog__n" id="prog-n" aria-hidden="true">00</span>
-        <div class="prog__dots" id="prog-dots"></div>
-        <span class="prog__n prog__n--t" id="prog-t" aria-hidden="true">00</span>
+        <button type="button" data-step="-1" data-i18n-attr="aria-label:prog.prev" aria-label="Previous stop"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+        <button type="button" data-step="1" data-i18n-attr="aria-label:prog.next" aria-label="Next stop"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
       </div>
     </div>
   </section>
@@ -106,47 +98,30 @@
   <!-- INDEX -->
   <div class="after" id="after">
   <section class="sec index" id="index" aria-labelledby="index-h">
-    <header class="sec__head">
-      <p class="kicker rv" data-i18n="index.kicker">Index</p>
-      <h2 class="h1 rv" id="index-h" data-i18n-html="index.title">Every piece,<br>at a glance.</h2>
-    </header>
+    <h2 class="big" id="index-h" data-i18n-html="index.title">Every piece,<br>at a glance.</h2>
     <div class="ixw">
-      <div class="ix rv" role="list" id="ix"></div>
-      <figure class="ixv rv" id="ixv" aria-hidden="true">
-        <div class="ixv__frame"></div>
-        <figcaption class="ixv__cap"><span class="ixv__n" id="ixv-n">01</span><span class="ixv__t" id="ixv-t"></span><span class="ixv__m" id="ixv-m"></span></figcaption>
-      </figure>
-      <div class="ix__more rv">
-        <a class="ix__all" href="archive.html"><span data-i18n="index.all">See everything, loose</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
-      </div>
+      <div class="ix" role="list" id="ix"></div>
+      <div class="ixv" id="ixv" aria-hidden="true"><canvas id="ixv-c" width="720" height="900"></canvas></div>
     </div>
+    <a class="btn btn--ink" href="archive.html"><span data-i18n="index.all">See everything, loose</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
   </section>
 
   <!-- ABOUT -->
   <section class="sec about" id="about" aria-labelledby="about-h">
-    <p class="kicker rv" id="about-h" data-i18n="about.kicker">About</p>
+    <h2 class="big" id="about-h" data-i18n="about.kicker">About</h2>
     <p class="statement" id="statement" data-i18n="about.statement">…</p>
-    <div class="disc">
-      <h3 class="kicker rv" data-i18n="about.disciplines">Disciplines</h3>
-      <div class="acc" id="acc"></div>
-    </div>
+    <div class="disc" id="disc" role="group" data-i18n-attr="aria-label:about.disciplines" aria-label="Disciplines"></div>
   </section>
 
   <!-- CONTACT -->
   <section class="sec contact" id="contact" aria-labelledby="contact-h">
+    <h2 class="big" id="contact-h" data-i18n-html="contact.title">Have a project in mind?<br>Let’s create something different.</h2>
     <div class="contact__lead">
-      <p class="kicker rv" data-i18n="contact.kicker">Contact</p>
-      <h2 class="h1 rv" id="contact-h" data-i18n-html="contact.title">Have a project in mind?<br>Let’s create something different.</h2>
-      <p class="sub rv" data-i18n="contact.open">Open for commissions: covers, posters, motion.</p>
-      <div class="mail rv">
-        <a class="mail__a" id="mail" href="mailto:contact@nobodyhaterr.dev">contact@nobodyhaterr.dev</a>
-        <button class="chip" type="button" id="copy" data-i18n="contact.copy">Copy</button>
-      </div>
-      <div class="mail mail--ig rv">
-        <a class="mail__a" href="https://instagram.com/nobodyhaterr" target="_blank" rel="noopener" data-i18n-attr="aria-label:contact.ig" aria-label="Instagram">@nobodyhaterr<svg class="mail__ne" aria-hidden="true"><use href="#arrow-ne"/></svg></a>
-      </div>
+      <p data-i18n="contact.open">Open for commissions: covers, posters, motion.</p>
+      <p class="mail"><a id="mail" href="mailto:contact@nobodyhaterr.dev">contact@nobodyhaterr.dev</a> <button class="chip" type="button" id="copy" data-i18n="contact.copy">Copy</button></p>
+      <p class="mail"><a href="https://instagram.com/nobodyhaterr" target="_blank" rel="noopener" data-i18n-attr="aria-label:contact.ig" aria-label="Instagram">@nobodyhaterr<svg aria-hidden="true"><use href="#arrow-ne"/></svg></a></p>
     </div>
-    <form class="form rv" id="form" novalidate>
+    <form class="form" id="form" novalidate>
       <h3 class="form__t" data-i18n="form.title">Write to me</h3>
       <div class="field"><input id="f-name" name="name" type="text" autocomplete="name" maxlength="80" placeholder=" "><label for="f-name" data-i18n="form.name">Your name</label></div>
       <div class="field"><input id="f-reply" name="reply" type="text" maxlength="120" placeholder=" "><label for="f-reply" data-i18n="form.reply">How can I reply?</label></div>
@@ -159,13 +134,10 @@
 
   <footer class="foot">
     <div class="foot__row">
-      <svg class="foot__mark" viewBox="0 0 420 562" role="img" aria-label="NOBODYHATERR"><use href="#mark"/></svg>
       <p class="foot__tag" data-i18n="foot.tag">Nobody is watching. Create anyway.</p>
-      <a class="link link--s" href="#top" data-go="0"><span data-i18n="foot.up">Back to the start</span><svg aria-hidden="true" style="rotate:-90deg"><use href="#arrow"/></svg></a>
-    </div>
-    <div class="foot__row foot__row--s">
       <p>NOBODYHATERR® 2026</p>
       <p data-i18n="foot.credit">Vibecoded with Claude</p>
+      <a href="#top" data-go="0"><span data-i18n="foot.up">Back to the start</span><svg aria-hidden="true" style="rotate:-90deg"><use href="#arrow"/></svg></a>
     </div>
     <div class="foot__word" aria-hidden="true">NOBODYHATERR</div>
   </footer>
