@@ -348,7 +348,11 @@ export function createStage(canvas, { stops, T, reduced, fine, paint, floor }) {
       perf.acc += Math.max(dt, (performance.now() - t0) / 1000); perf.n++;
       if (perf.acc > 1.5) {
         perf.slow = perf.acc / perf.n > 1 / 42 ? perf.slow + 1 : 0; perf.acc = perf.n = 0;
-        if (perf.slow >= 2 && level < LEVELS.length - 1 && busy < .02) { level++; perf.slow = 0; R.resize(); }
+        if (perf.slow >= 2 && level < LEVELS.length - 1 && busy < .02) {
+          level++; perf.slow = 0;
+          if (key.shadow.mapSize.x > 1024) { key.shadow.mapSize.setScalar(1024); key.shadow.radius = 3; if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } if (key.shadow.mapPass) { key.shadow.mapPass.dispose(); key.shadow.mapPass = null; } }
+          R.resize();
+        }
       }
     },
     /* does anything move on its own right now? */
