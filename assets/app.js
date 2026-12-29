@@ -86,11 +86,13 @@ const state = {
   s: 0, sT: 0, vh: innerHeight, mouse: { x: 0, y: 0 }, mouseS: { x: 0, y: 0 }, hover: null,
   fade: 0, sheet: false, ready: false, visible: true, jump: null, queue: null
 };
+if (/[?&]palettes/.test(location.search)) await import("./palettes.js");      /* temporary, see that file */
+const css = (v) => getComputedStyle(root).getPropertyValue(v).trim();
 let gl = null;
 try {
   gl = createStage(canvas, {
     stops, T, reduced: RM.matches, fine: FINE.matches,
-    accent: getComputedStyle(root).getPropertyValue("--accent").trim(),
+    paint: { wall: css("--wall"), wall2: css("--wall-2"), solid: css("--solid"), mark: css("--mark") },
     floor: (key) => { const p = panels.find(({ i }) => i === stopOf(key)); return p ? p.el.offsetTop : 0; }
   });
 } catch (e) { console.warn(e); root.classList.add("no-gl"); }
@@ -139,23 +141,23 @@ function frame(now) {
   const m = RM.matches ? 1 : 1 - Math.exp(-dt * 5);
   state.mouseS.x += (state.mouse.x - state.mouseS.x) * m; state.mouseS.y += (state.mouse.y - state.mouseS.y) * m;
   updateHud();
-  if (gl && !state.visible) onBlue(false);  /* a jump straight to the end of the page skips the fade */
+  if (gl && !state.visible) onPaint(0);  /* a jump straight to the end of the page skips the fade */
   if (!gl || !state.visible || state.sheet) return;
   /* nothing moving: half the frames are enough */
   const still = !state.jump && gl.calm && Math.abs(state.sT - state.s) < 2e-3 && state.ready;
   state.skip = still ? !state.skip : false;
   if (state.skip) return;
   gl.frame(dt, view, state.mouseS, state.ready);
-  onBlue(gl.blue && state.fade < .45);
+  onPaint(state.fade < .45 ? gl.paint : 0);
   if (!revealed) reveal();                /* the first frame is on screen: show it */
 }
 
-/* behind the titles the screen is blue: the menu and the status bar of phones follow */
-let blue = null;
-function onBlue(b) {
-  if (b === blue) return; blue = b;
-  root.classList.toggle("on-blue", b);
-  $("meta[name=theme-color]").content = getComputedStyle(root).getPropertyValue(b ? "--accent" : "--void").trim();
+/* the room is painted: the menu and the status bar of phones follow. 1: behind the titles, 2: behind the works, 0: the rest of the page */
+let painted = null;
+function onPaint(n) {
+  if (n === painted) return; painted = n;
+  root.classList.toggle("on-1", n === 1); root.classList.toggle("on-2", n === 2);
+  $("meta[name=theme-color]").content = css(["--void", "--wall", "--wall-2"][n]);
 }
 
 function readScroll() {

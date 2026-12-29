@@ -22,7 +22,10 @@
   --ink-3: #6e6e73;         /* tertiary / labels, 4.6:1 */
   --line: rgb(255 255 255 / .1);
   --line-2: rgb(255 255 255 / .18);
-  --accent: #0000ff;        /* the blue of the X.O kill the Santa poster: fields and fills, white on it 7.9:1 */
+  --wall: #0000ff; --on-wall: #ffffff;          /* the paint behind the titles, and the text on it */
+  --wall-2: #e9ebf0; --on-wall-2: #0b0b12;      /* the paint behind the works */
+  --solid: #f5f5f7; --mark: #f5f5f7;            /* the letters and the plinth, the mark */
+  --accent: #0000ff;        /* fills */
   --accent-ink: #4a73ff;    /* the same blue, light enough for small marks on the void, 4.9:1 */
   --err: #ff4a4a;
 
@@ -162,15 +165,25 @@ main:focus { outline: none; }
 .prog__dots .th:hover img { opacity: .9; }
 .prog__dots .th[aria-current="true"] { height: 3.75rem; }
 .prog__dots .th[aria-current="true"] img { opacity: 1; box-shadow: 0 0 0 1.5px var(--ink); }
-.on-blue .prog__dots .th img { opacity: .85; }
 
-/* ---------- on the blue ---------- */
-.panel { --ink-2: rgb(255 255 255 / .86); --ink-3: rgb(255 255 255 / .86); --line: rgb(255 255 255 / .28); --line-2: rgb(255 255 255 / .5); }
+/* ---------- on the painted walls ---------- */
+.panel, .on-1 .bar, .on-1 .prog { --ink: var(--on-wall); }
+.cap, .on-2 .bar, .on-2 .prog { --ink: var(--on-wall-2); }
+.panel, .cap, .on-1 .bar, .on-1 .prog, .on-2 .bar, .on-2 .prog {
+  --ink-2: color-mix(in srgb, var(--ink) 84%, transparent); --ink-3: color-mix(in srgb, var(--ink) 66%, transparent);
+  --line: color-mix(in srgb, var(--ink) 30%, transparent); --line-2: color-mix(in srgb, var(--ink) 50%, transparent);
+  color: var(--ink);
+}
+.panel .kicker { color: var(--ink-2); }
 .panel .kicker::before { background: var(--ink); }
-.on-blue .bar, .on-blue .prog { --ink-2: rgb(255 255 255 / .86); --ink-3: rgb(255 255 255 / .62); }
-.on-blue .bar::after { opacity: 0; }
-.on-blue .nav a[aria-current="true"] { background: rgb(255 255 255 / .18); }
-.on-blue :is(.bar, .hud) :focus-visible { outline-color: var(--ink); }
+.cap__n b { color: var(--ink); }
+:is(.panel, .cap) .btn--ghost { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+:is(.panel, .cap) .btn--ghost:hover { background: color-mix(in srgb, var(--ink) 15%, transparent); }
+:is(.on-1, .on-2) .bar::after { opacity: 0; }
+:is(.on-1, .on-2) .nav a[aria-current="true"] { background: color-mix(in srgb, var(--ink) 13%, transparent); }
+:is(.on-1, .on-2) .prog__dots .th img { opacity: .8; }
+:is(.on-1, .on-2) .prog__dots .th[aria-current="true"] img { opacity: 1; }
+.on-1 :is(.bar, .hud) :focus-visible, .on-2 :is(.bar, .hud) :focus-visible { outline-color: var(--ink); }
 
 /* ---------- buttons ---------- */
 .btn {
@@ -363,6 +376,8 @@ main:focus { outline: none; }
 .sheet { position: fixed; inset: 0; z-index: 70; }
 .sheet[hidden] { display: none; }
 .sheet__bg { position: absolute; inset: 0; background: rgb(6 6 7 / .78); -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%); }
+/* over a painted wall, even a white one, the sheet stays as dark as over the rest of the page */
+:is(.on-1, .on-2) .sheet__bg { background: rgb(6 6 7 / .7); -webkit-backdrop-filter: blur(24px) saturate(180%) brightness(.35); backdrop-filter: blur(24px) saturate(180%) brightness(.35); }
 .sheet__in { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; outline: none; padding: calc(var(--bar-h) + 1rem) var(--gut) 4rem; }
 .sheet.enter .sheet__bg { animation: fade .5s var(--ease) both; }
 .sheet.enter .sh { animation: rise .8s var(--ease) both; }
@@ -420,8 +435,9 @@ main:focus { outline: none; }
 .no-gl .bar::after { opacity: 0; }
 .no-gl .panel--hero { opacity: 1; visibility: visible; }
 .hero__fallback { display: none; }
-.no-gl .hero__fallback, .gl-lost.on-blue .hero__fallback, html:not(.js) .hero__fallback { display: block; position: absolute; left: 50%; top: 42%; translate: -50% -50%; height: 46svh; width: auto; color: var(--ink); }
-.no-gl .stage, .gl-lost.on-blue .stage, html:not(.js) .stage { background: var(--accent); }
+.no-gl .hero__fallback, .gl-lost.on-1 .hero__fallback, html:not(.js) .hero__fallback { display: block; position: absolute; left: 50%; top: 42%; translate: -50% -50%; height: 46svh; width: auto; color: var(--ink); }
+.no-gl .stage, .gl-lost.on-1 .stage, html:not(.js) .stage { background: var(--wall); }
+.gl-lost.on-2 .stage { background: var(--wall-2); }
 .gl-lost .gl { visibility: hidden; }
 html:not(.js) .panel--hero { opacity: 1; visibility: visible; }
 
@@ -456,6 +472,6 @@ html:not(.js) .panel--hero { opacity: 1; visibility: visible; }
   .sheet.enter .sh, .sheet.enter .sheet__bg, .sheet.leave .sh, .sheet.leave .sheet__bg { animation-duration: .01s; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .sheet__bg { background: var(--void); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .sheet .sheet__bg.sheet__bg { background: var(--void); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .bar::before { background: var(--void); }
 }

@@ -3,8 +3,7 @@
      wall: true  -> a stop in the opening scroll, in this order
      index: true -> listed in the Index section
      (both false: kept here, shown nowhere)
-   Videos: YouTube ids in `yt`, thumbnails in /assets as yt-ID.webp.
-     raise: "file in /assets" -> a grey mask: only what is light in it trembles */
+   Videos: YouTube ids in `yt`, thumbnails in /assets as yt-ID.webp. */
 window.SITE = {
   "email": "contact@nobodyhaterr.dev",
   "instagram": "https://instagram.com/nobodyhaterr",
@@ -508,7 +507,6 @@ window.SITE = {
     },
     {
       "title": "Concept clip ange133_",
-      "raise": "yt-YusqInEENJc-mask.webp",
       "year": "2026",
       "cat": {
         "en": "Motion / Clip",
@@ -551,10 +549,10 @@ window.STR = {
     "hero.kicker": "Independent graphic designer",
     "hero.title": "Graphic design &<br>visual experimentation.",
     "hero.cta": "Get in touch",
-    "hero.scroll": "Scroll to pull the pixels",
+    "hero.scroll": "Scroll to step in",
     "wall.kicker": "Selection · 2026",
     "wall.title": "Selected works",
-    "wall.sub": "{g} graphics and {m} motion pieces. Keep scrolling to turn the spiral.",
+    "wall.sub": "{g} graphics and {m} motion pieces. Keep scrolling to walk through.",
     "wall.t1": "Selected",
     "wall.t2": "works",
     "wall.t3": "NOBODYHATERR®  —  2026",
@@ -645,10 +643,10 @@ window.STR = {
     "hero.kicker": "Designer graphique indépendant",
     "hero.title": "Design graphique &<br>expérimentation visuelle.",
     "hero.cta": "Me contacter",
-    "hero.scroll": "Défile pour étirer les pixels",
+    "hero.scroll": "Défile pour entrer",
     "wall.kicker": "Sélection · 2026",
     "wall.title": "Œuvres choisies",
-    "wall.sub": "{g} créations graphiques et {m} pièces en mouvement. Continue de défiler pour faire tourner la spirale.",
+    "wall.sub": "{g} créations graphiques et {m} pièces en mouvement. Continue de défiler pour visiter.",
     "wall.t1": "Œuvres",
     "wall.t2": "choisies",
     "wall.t3": "NOBODYHATERR®  —  2026",
