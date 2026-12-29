@@ -134,6 +134,9 @@ main:focus { outline: none; }
 .panel--next { left: 50%; bottom: clamp(2rem, 7vh, 4rem); translate: -50% 0; display: grid; justify-items: center; gap: 1.25rem; white-space: nowrap; }
 .cue--c { flex-direction: column; gap: .75rem; font: 600 .6875rem/1 var(--ui); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); }
 .cue--c i { width: 1.625rem; height: 2.625rem; }
+/* over the silk, small text is almost white */
+.hud .kicker, .hud .cue, .hud .sub, .hud .cap__m { color: rgb(255 255 255 / .84); text-shadow: 0 0 .9em rgb(0 0 0 / .65); }
+.hud .cue i { box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .5); }
 .cap { left: var(--gut); bottom: clamp(1.75rem, 6vh, 3.5rem); display: grid; gap: .5rem; max-width: min(26rem, 80vw); }
 .cap__n { font: 600 .75rem/1 var(--ui); letter-spacing: .14em; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .cap__n b { color: var(--ember); font-weight: 600; }
