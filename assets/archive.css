@@ -2,7 +2,7 @@
 [hidden] { display: none !important; }
 .vr { min-height: 100svh; background:
   radial-gradient(90% 60% at 50% -10%, #1a1817, transparent 70%),
-  radial-gradient(60% 40% at 80% 110%, rgb(255 106 61 / .05), transparent 70%),
+  radial-gradient(60% 40% at 80% 110%, rgb(0 0 255 / .12), transparent 70%),
   var(--void); }
 
 .vr__bar { position: fixed; inset: 0 0 auto; z-index: 40; display: flex; align-items: center; justify-content: space-between; height: var(--bar-h); padding: 0 var(--gut); pointer-events: none; }
@@ -38,7 +38,7 @@
 .vr__fig img { max-width: min(92vw, 70rem); max-height: calc(100svh - 11rem); width: auto; height: auto; object-fit: contain; border-radius: 3px; box-shadow: 0 40px 100px -30px rgb(0 0 0 / .9); scale: .97; transition: scale .6s var(--ease); }
 .vr__box.on .vr__fig img { scale: 1; }
 .vr__fig figcaption { display: flex; align-items: baseline; gap: 1rem; color: var(--ink-2); font-size: .9375rem; }
-.vr__fig figcaption span { font: 600 .75rem/1 var(--ui); letter-spacing: .1em; color: var(--ember); font-variant-numeric: tabular-nums; }
+.vr__fig figcaption span { font: 600 .75rem/1 var(--ui); letter-spacing: .1em; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
 .vr__fig figcaption b { font: 600 1.0625rem/1.2 var(--display); color: var(--ink); }
 .vr__fig figcaption a { display: inline-flex; align-items: center; gap: .375rem; color: var(--ink); }
 .vr__fig figcaption a svg { width: 1rem; height: 1rem; }

@@ -1,14 +1,58 @@
 /* NOBODYHATERR® — content.
-   Projects: images go in /assets as NAME.webp (full size) + NAME-s.webp (about 720 px, used in the 3D relief).
-     wall: true  -> a stop in the 3D relief, in this order
+   Projects: images go in /assets as NAME.webp (full size) + NAME-s.webp (about 720 px, shown first in the opening scroll).
+     wall: true  -> a stop in the opening scroll, in this order
      index: true -> listed in the Index section
      (both false: kept here, shown nowhere)
    Videos: YouTube ids in `yt`, thumbnails in /assets as yt-ID.webp.
-     raise: "file in /assets" -> a grey mask: in 3D, only what is light in it stands up and trembles */
+     raise: "file in /assets" -> a grey mask: only what is light in it trembles */
 window.SITE = {
   "email": "contact@nobodyhaterr.dev",
   "instagram": "https://instagram.com/nobodyhaterr",
   "projects": [
+    {
+      "title": "Euphoria",
+      "year": "2026",
+      "ratio": [
+        1080,
+        1350
+      ],
+      "cat": {
+        "en": "Poster Design",
+        "fr": "Design d’affiche"
+      },
+      "tools": "Photoshop",
+      "ig": "https://www.instagram.com/p/DhgxEj8DEHj/",
+      "slides": [
+        {
+          "src": "euphoria-1",
+          "alt": {
+            "en": "Event poster, white version: a standing man and four figures broken into black pixels and grain on a white ground, above “euphoria” in ornate, worn lettering, “Listening party”, “Electro, trap, new wave (C:\\live\\dj\\music)”, 02.04.27, 20_01h.",
+            "fr": "Affiche d’événement, version blanche : un homme debout et quatre silhouettes décomposées en pixels noirs et en grain sur fond blanc, au-dessus de « euphoria » en lettres ornées et usées, « Listening party », « Electro, trap, new wave (C:\\live\\dj\\music) », 02.04.27, 20_01h."
+          }
+        },
+        {
+          "src": "euphoria-2",
+          "alt": {
+            "en": "The same poster in negative: white pixels edged with cyan on a black ground.",
+            "fr": "La même affiche en négatif : des pixels blancs bordés de cyan sur fond noir."
+          }
+        }
+      ],
+      "desc": {
+        "en": [
+          "A poster for Euphoria, a listening party on 2 April 2027, from 8 pm to 1 am: electro, trap and new wave.",
+          "A man stands among figures that have broken down into blocks of pixels and grain. Below them, the title is set in ornate, worn lettering, against the plain capitals of the details and a file path, C:\\live\\dj\\music, in place of a line-up.",
+          "Two versions: black on white, and its negative, white on black with a trace of cyan."
+        ],
+        "fr": [
+          "Une affiche pour Euphoria, une listening party le 2 avril 2027, de 20h à 1h : electro, trap et new wave.",
+          "Un homme se tient debout parmi des silhouettes décomposées en blocs de pixels et en grain. En dessous, le titre est composé en lettres ornées et usées, face aux capitales simples des informations et à un chemin de fichier, C:\\live\\dj\\music, à la place d’un line-up.",
+          "Deux versions : noir sur blanc, et son négatif, blanc sur noir avec une trace de cyan."
+        ]
+      },
+      "wall": true,
+      "index": true
+    },
     {
       "title": "X.O kill the Santa V2",
       "year": "2026",
@@ -504,14 +548,13 @@ window.STR = {
     "nav.index": "Index",
     "nav.about": "About",
     "nav.contact": "Contact",
-    "load": "Raising the pixels",
     "hero.kicker": "Independent graphic designer",
     "hero.title": "Graphic design &<br>visual experimentation.",
     "hero.cta": "Get in touch",
-    "hero.scroll": "Scroll to fly over the pixels",
-    "wall.kicker": "In relief · 2026",
+    "hero.scroll": "Scroll to pull the pixels",
+    "wall.kicker": "Selection · 2026",
     "wall.title": "Selected works",
-    "wall.sub": "{g} graphics and {m} motion pieces, all made of the same pixels. Keep scrolling: each one is printed on the back of the last.",
+    "wall.sub": "{g} graphics and {m} motion pieces. Keep scrolling: each one is pulled out of the last.",
     "wall.t1": "Selected",
     "wall.t2": "works",
     "wall.t3": "NOBODYHATERR®  —  2026",
@@ -599,14 +642,13 @@ window.STR = {
     "nav.index": "Index",
     "nav.about": "À propos",
     "nav.contact": "Contact",
-    "load": "Les pixels se lèvent",
     "hero.kicker": "Designer graphique indépendant",
     "hero.title": "Design graphique &<br>expérimentation visuelle.",
     "hero.cta": "Me contacter",
-    "hero.scroll": "Défile pour survoler les pixels",
-    "wall.kicker": "En relief · 2026",
+    "hero.scroll": "Défile pour étirer les pixels",
+    "wall.kicker": "Sélection · 2026",
     "wall.title": "Œuvres choisies",
-    "wall.sub": "{g} créations graphiques et {m} pièces en mouvement, toutes faites des mêmes pixels. Continue de défiler : chacune est imprimée au dos de la précédente.",
+    "wall.sub": "{g} créations graphiques et {m} pièces en mouvement. Continue de défiler : chacune s’étire jusqu’à la suivante.",
     "wall.t1": "Œuvres",
     "wall.t2": "choisies",
     "wall.t3": "NOBODYHATERR®  —  2026",

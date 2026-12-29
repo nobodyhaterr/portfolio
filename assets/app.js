@@ -1,7 +1,7 @@
 /* NOBODYHATERR® — the page.
-   One fixed WebGL canvas (assets/relief.js); the page scroll moves from one piece to the next.
-   Content lives in assets/content.js. No build step: three.js is vendored in assets/vendor. */
-import { createRelief } from "./relief.js";
+   One fixed WebGL canvas (assets/stretch.js); the page scroll moves from one piece to the next.
+   Content lives in assets/content.js. No build step, no library. */
+import { createStage } from "./stretch.js";
 
 const S = window.SITE, STR = window.STR;
 const $ = (s, r = document) => r.querySelector(s);
@@ -28,7 +28,7 @@ function applyI18n(r = document) {
 }
 
 /* ================================================================= works */
-/* `wall: true` puts a work in the 3D relief, `index: true` lists it in the Index; a work with neither is not shown. */
+/* `wall: true` puts a work in the opening scroll, `index: true` lists it in the Index; a work with neither is not shown. */
 const onWall = (d) => d.wall !== false, inIndex = (d) => !!d.index;
 const proj = S.projects.filter((d) => onWall(d) || inIndex(d)).map((d) => ({ kind: "p", d, ratio: d.ratio || [1, 1], tex: d.slides.map((s) => `assets/${s.src}-s.webp`) }));
 const vids = S.videos.filter((d) => onWall(d) || inIndex(d)).map((d) => ({ kind: "v", d, ratio: [16, 9], tex: d.yt.map((id) => `assets/yt-${id}.webp`) }));
@@ -81,21 +81,24 @@ stops.forEach((s, i) => {
 $("#prog-t").textContent = pad(N - 1);
 
 /* ============================================================== WebGL */
-const MOBILE = matchMedia("(max-width: 700px)").matches;
 const state = {
   s: 0, sT: 0, vh: innerHeight, mouse: { x: 0, y: 0 }, mouseS: { x: 0, y: 0 }, hover: null,
   fade: 0, sheet: false, ready: false, visible: true, jump: null, queue: null
 };
 let gl = null;
 try {
-  gl = createRelief(canvas, { stops, T, reduced: RM.matches, mobile: MOBILE, fine: FINE.matches });
+  gl = createStage(canvas, {
+    stops, T, reduced: RM.matches, fine: FINE.matches,
+    accent: getComputedStyle(root).getPropertyValue("--accent").trim(),
+    floor: (key) => { const p = panels.find(({ i }) => i === stopOf(key)); return p ? p.el.offsetTop : 0; }
+  });
 } catch (e) { console.warn(e); root.classList.add("no-gl"); }
 
 let revealed = false;
 function reveal() {
   if (revealed) return; revealed = true;
   root.classList.remove("is-loading");
-  setTimeout(() => { state.ready = true; }, 250);        /* then the mark rises out of the pixels */
+  setTimeout(() => { state.ready = true; }, 250);        /* then the mark is pulled wide */
 }
 setTimeout(reveal, 1200);                 /* a deep link or a scrolled reload may skip the first frame */
 if (!gl) reveal();
@@ -133,7 +136,16 @@ function frame(now) {
   state.skip = still ? !state.skip : false;
   if (state.skip) return;
   gl.frame(dt, view, state.mouseS, state.ready);
+  onBlue(gl.blue && state.fade < .45);
   if (!revealed) reveal();                /* the first frame is on screen: show it */
+}
+
+/* behind the titles the screen is blue: the menu and the status bar of phones follow */
+let blue = null;
+function onBlue(b) {
+  if (b === blue) return; blue = b;
+  root.classList.toggle("on-blue", b);
+  $("meta[name=theme-color]").content = getComputedStyle(root).getPropertyValue(b ? "--accent" : "--void").trim();
 }
 
 function readScroll() {

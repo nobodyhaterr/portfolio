@@ -5,6 +5,7 @@
 (() => {
   "use strict";
   const FILES = [
+    ["euphoria-1", 1080, 1350], ["euphoria-2", 1080, 1350],
     ["balkis-2", 1080, 1350], ["balkis-1", 1080, 1350], ["avatar-1", 842, 1191], ["avatar-2", 842, 1191],
     ["cryptogamique", 1600, 1600], ["cryptogamique-2", 1600, 1600],
     ["dead-insect-1", 1200, 1200], ["dead-insect-2", 1200, 1200], ["dead-insect-3", 1200, 1200], ["dead-insect-4", 1200, 1200],
