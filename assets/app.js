@@ -112,7 +112,7 @@ setTimeout(reveal, 1200);                 /* a deep link or a scrolled reload ma
 if (!gl) reveal();
 
 /* ================================================================= frame */
-const FLIGHT = 1.9;                        /* seconds, when a link or a key takes you there */
+const FLIGHT = 2.6;                        /* seconds, when a link or a key takes you there */
 const plateau = (f) => smooth(.1, .9, f);
 let last = performance.now();
 function frame(now) {
@@ -129,7 +129,7 @@ function frame(now) {
     state.s = view.e < .5 ? j.a + side * smooth(0, .3, view.e) : j.b - side * (1 - smooth(.7, 1, view.e));
     if (j.t >= 1) { state.s = j.b; state.jump = null; if (state.queue != null) { const q = state.queue; state.queue = null; go(q); } }
   } else {
-    const k = RM.matches ? 1 : 1 - Math.exp(-dt * 4.2);
+    const k = RM.matches ? 1 : 1 - Math.exp(-dt * 3.4);
     state.s += (state.sT - state.s) * k;
     if (Math.abs(state.sT - state.s) < 1e-4) state.s = state.sT;
     const a = clamp(Math.floor(state.s), 0, N - 2);
