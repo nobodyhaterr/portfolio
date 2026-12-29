@@ -95,6 +95,14 @@ try {
   });
 } catch (e) { console.warn(e); root.classList.add("no-gl"); }
 
+/* a phone can take the graphics card back at any time: flat blue and the mark until it returns, the page without 3D if it does not */
+let gone = 0;
+canvas.addEventListener("webglcontextlost", () => {
+  root.classList.add("gl-lost"); clearTimeout(gone);
+  gone = setTimeout(() => { root.classList.add("no-gl"); }, 5000);
+});
+canvas.addEventListener("webglcontextrestored", () => { clearTimeout(gone); root.classList.remove("gl-lost", "no-gl"); });
+
 let revealed = false;
 function reveal() {
   if (revealed) return; revealed = true;
@@ -131,6 +139,7 @@ function frame(now) {
   const m = RM.matches ? 1 : 1 - Math.exp(-dt * 5);
   state.mouseS.x += (state.mouse.x - state.mouseS.x) * m; state.mouseS.y += (state.mouse.y - state.mouseS.y) * m;
   updateHud();
+  if (gl && !state.visible) onBlue(false);  /* a jump straight to the end of the page skips the fade */
   if (!gl || !state.visible || state.sheet) return;
   /* nothing moving: half the frames are enough */
   const still = !state.jump && gl.calm && Math.abs(state.sT - state.s) < 2e-3 && state.ready;
